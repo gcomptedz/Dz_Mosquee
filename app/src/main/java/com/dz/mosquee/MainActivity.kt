@@ -725,7 +725,6 @@ class MainActivity : AppCompatActivity() {
             addView(mainBg)
         })
 
-        // Overlay 100 % opaque pour masquer l'écran principal pendant le cycle de prière
         overlayContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -1048,7 +1047,6 @@ class MainActivity : AppCompatActivity() {
         showOverlayWithFade()
 
         when (matchedPhase) {
-            // Écran Adhan inspiré de la photo : أذان العشاء / الأذان / 11:00 / barre des 5 horaires
             PrayerPhase.ADHAN_LOGO -> {
                 overlayImage.visibility = View.GONE
                 overlayTitle.text = tr("Adhan $matchedLabel", "أذان $matchedLabel", "Adhan $matchedLabel")
@@ -1087,7 +1085,6 @@ class MainActivity : AppCompatActivity() {
                 overlaySubText.visibility = View.GONE
             }
 
-            // Écran compte à rebours Iqamah inspiré de la photo : إقامة صلاة ... بعد : / 07:22 / barre des 5 horaires
             PrayerPhase.IQAMAH_COUNTDOWN -> {
                 overlayImage.visibility = View.GONE
                 overlayTitle.text = tr(
@@ -1300,6 +1297,12 @@ class MainActivity : AppCompatActivity() {
         renderDisplayMode(prayers, nextIdx, defaultsIqamah)
     }
 
+    private fun formatIqamahBadge(key: String, defaultsIqamah: Map<String, Int>): String {
+        if (key == "chourouq") return ""
+        val min = iqamahOffset(key, defaultsIqamah[key] ?: 10)
+        return normalizeDigits(tr("+${min}m", "+${min}د", "+${min}m"))
+    }
+
     private fun renderDisplayMode(prayers: List<Triple<String, String, String>>, nextIdx: Int, defaultsIqamah: Map<String, Int>) {
         val c = themeColors()
         val mode = prefs.getString("display_mode", "Cartes") ?: "Cartes"
@@ -1318,6 +1321,7 @@ class MainActivity : AppCompatActivity() {
                     setPadding(12, 16, 12, 16)
                 }
                 for (i in prayers.indices) {
+                    val key = prayers[i].first
                     val isNext = i == nextIdx
                     val col = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -1327,16 +1331,28 @@ class MainActivity : AppCompatActivity() {
                     col.addView(TextView(this).apply {
                         text = prayers[i].second
                         textSize = 14f
+                        gravity = Gravity.CENTER
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
                     })
                     col.addView(TextView(this).apply {
                         text = normalizeDigits(prayers[i].third)
                         textSize = 24f
+                        gravity = Gravity.CENTER
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(if (isNext) c["accent"]!! else c["text"]!!)
                         setPadding(0, 4, 0, 0)
                     })
+                    val iqBadge = formatIqamahBadge(key, defaultsIqamah)
+                    if (iqBadge.isNotEmpty()) {
+                        col.addView(TextView(this).apply {
+                            text = iqBadge
+                            textSize = 11f
+                            gravity = Gravity.CENTER
+                            setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
+                            setPadding(0, 2, 0, 0)
+                        })
+                    }
                     row.addView(col)
                 }
                 displayHost.addView(row)
@@ -1440,6 +1456,7 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER
                 }
                 for (i in prayers.indices) {
+                    val key = prayers[i].first
                     val isNext = i == nextIdx
                     val bg = GradientDrawable().apply {
                         setColor(c["card"]!!)
@@ -1450,7 +1467,7 @@ class MainActivity : AppCompatActivity() {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
                         background = bg
-                        setPadding(12, 18, 12, 18)
+                        setPadding(12, 16, 12, 14)
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                             setMargins(6, 0, 6, 0)
                         }
@@ -1458,16 +1475,28 @@ class MainActivity : AppCompatActivity() {
                     card.addView(TextView(this).apply {
                         text = prayers[i].second
                         textSize = 15f
+                        gravity = Gravity.CENTER
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
                     })
                     card.addView(TextView(this).apply {
                         text = normalizeDigits(prayers[i].third)
                         textSize = 24f
+                        gravity = Gravity.CENTER
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(if (isNext) c["accent"]!! else c["text"]!!)
                         setPadding(0, 6, 0, 0)
                     })
+                    val iqBadge = formatIqamahBadge(key, defaultsIqamah)
+                    if (iqBadge.isNotEmpty()) {
+                        card.addView(TextView(this).apply {
+                            text = iqBadge
+                            textSize = 11f
+                            gravity = Gravity.CENTER
+                            setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
+                            setPadding(0, 3, 0, 0)
+                        })
+                    }
                     cardsRow.addView(card)
                 }
                 displayHost.addView(cardsRow)
