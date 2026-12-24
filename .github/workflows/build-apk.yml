@@ -87,7 +87,7 @@ class MainActivity : AppCompatActivity() {
                 addText(summary, 24f, "#FFFFFF", true)
             }
         } else {
-            addText("Aucune entrée trouvée dans horaires_blida_1448.json pour $dateStr", 20f, "#FDE293")
+            addText("Aucune entrée  trouvée dans horaires_blida_1448.json pour $dateStr", 20f, "#FDE293")
         }
 
         setContentView(ScrollView(this).apply { addView(rootLayout) })
