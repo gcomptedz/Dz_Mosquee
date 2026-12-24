@@ -1,1 +1,80 @@
+{
+  "metadata": {
+    "wilaya": "Blida",
+    "base_city": "Alger",
+    "source": "Ministère des Affaires religieuses et des Wakfs - 1448H (2026-2027)",
+    "timezone": "Africa/Algiers",
+    "valid_from": "2026-10-12",
+    "valid_until": "2027-06-05",
+    "schema_version": 1
+  },
+  "settings": {
+    "iqama_delay_minutes": {
+      "fajr": 20,
+      "dohr": 15,
+      "asr": 15,
+      "maghrib": 5,
+      "icha": 15
+    },
+    "anti_regression": {
+      "min_valid_year": 2026,
+      "allow_manual_date_override": true,
+      "warn_if_offline_hours": 24
+    }
+  },
+  "offsets_blida_by_hijri_month": {
+    "1448-05": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 },
+    "1448-06": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 },
+    "1448-07": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 },
+    "1448-08": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 },
+    "1448-09": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 },
+    "1448-10": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 },
+    "1448-11": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 },
+    "1448-12": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 }
+  },
+  "days": [
+    {
+      "date": "2026-12-23",
+      "hijri": "1448-07-13",
+      "hijri_label": "13 Rajab 1448",
+      "base_algiers": {
+        "fajr": "06:25",
+        "chourouq": "07:58",
+        "dohr": "12:47",
+        "asr": "15:19",
+        "maghrib": "17:40",
+        "icha": "19:04"
+      },
+      "blida_adjusted": {
+        "fajr": "06:26",
+        "chourouq": "07:59",
+        "dohr": "12:48",
+        "asr": "15:19",
+        "maghrib": "17:40",
+        "icha": "19:04"
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "hijri": "1448-07-14",
+      "hijri_label": "14 Rajab 1448",
+      "base_algiers": {
+        "fajr": "06:26",
+        "chourouq": "07:59",
+        "dohr": "12:48",
+        "asr": "15:19",
+        "maghrib": "17:40",
+        "icha": "19:05"
+      },
+      "blida_adjusted": {
+        "fajr": "06:27",
+        "chourouq": "08:00",
+        "dohr": "12:49",
+        "asr": "15:19",
+        "maghrib": "17:40",
+        "icha": "19:05"
+      }
+    }
+  ]
+}
 
