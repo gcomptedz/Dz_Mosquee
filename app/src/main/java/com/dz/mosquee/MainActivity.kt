@@ -1,11 +1,13 @@
 package com.dz.mosquee
 
+import android.Manifest
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -20,9 +22,12 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -36,6 +41,8 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -68,6 +75,9 @@ class MainActivity : AppCompatActivity() {
     private var isDownloadingApk: Boolean = false
     private var pendingApkFile: File? = null
     private var pendingApkVersion: String = ""
+
+    private val REQ_STORAGE = 1001
+    private val REQ_MANAGE_STORAGE = 1002
 
     private enum class PrayerPhase {
         NONE,
@@ -154,11 +164,14 @@ class MainActivity : AppCompatActivity() {
             applyLanguageDirection()
             applyTheme()
             applyBackground()
+            applyFullscreen()
             updateNetworkIndicator()
 
             lastMinuteRendered = ""
             updateClockAndPrayers()
             handler.post(tickRunnable)
+
+            ensureStoragePermissionIfNeeded()
 
             val firstInstallDone = prefs.getBoolean("initial_fetch_done", false)
             if (!firstInstallDone && (!downloadedScheduleFile().exists() || !downloadedDouasFile().exists())) {
@@ -189,6 +202,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         try {
+            applyFullscreen()
             updateNetworkIndicator()
         } catch (_: Exception) {
         }
@@ -205,6 +219,157 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(tickRunnable)
         super.onDestroy()
     }
+
+    // ============ GESTION PERMISSIONS / VERSION ANDROID ============
+
+    private fun ensureStoragePermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Android 11+ : MANAGE_EXTERNAL_STORAGE pour écrire dans Downloads
+            if (!Environment.isExternalStorageManager()) {
+                // On ne force pas immédiatement au démarrage, mais on le proposera au moment du téléchargement
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val granted = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                        Manifest.permission.READ_EXTERNAL_STORAGE
+                    ),
+                    REQ_STORAGE
+                )
+            }
+        }
+        // Android < 6 : permission accordée à l'installation, rien à faire
+    }
+
+    private fun requestManageStoragePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                startActivityForResult(intent, REQ_MANAGE_STORAGE)
+            } catch (_: Exception) {
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Impossible d'ouvrir les paramètres", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_STORAGE) {
+            val ok = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (!ok) {
+                Toast.makeText(
+                    this,
+                    tr(
+                        "Permission stockage refusée. Les APK seront téléchargés dans le cache interne.",
+                        "تم رفض إذن التخزين. سيتم تحميل التحديثات في الذاكرة الداخلية.",
+                        "Storage permission denied. APKs will be downloaded to internal cache."
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_MANAGE_STORAGE) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                if (!Environment.isExternalStorageManager()) {
+                    Toast.makeText(
+                        this,
+                        tr(
+                            "Permission refusée. Les APK seront téléchargés dans le cache interne.",
+                            "تم رفض الإذن. سيتم تحميل التحديثات في الذاكرة الداخلية.",
+                            "Permission denied. APKs will be downloaded to internal cache."
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun canWriteToDownloads(): Boolean {
+        return when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                Environment.isExternalStorageManager()
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ->
+                ContextCompat.checkSelfPermission(
+                    this, Manifest.permission.WRITE_EXTERNAL_STORAGE
+                ) == PackageManager.PERMISSION_GRANTED
+            else -> true
+        }
+    }
+
+    /**
+     * Retourne le dossier où télécharger les APK.
+     * - Android 11+ avec MANAGE_EXTERNAL_STORAGE : Downloads/Dz_Mosquee
+     * - Android ≤ 10 avec WRITE_EXTERNAL_STORAGE : Downloads/Dz_Mosquee
+     * - Sinon : cacheDir/updates (fallback)
+     */
+    private fun updatesDir(): File {
+        return if (canWriteToDownloads()) {
+            @Suppress("DEPRECATION")
+            val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            File(File(dl, "Dz_Mosquee"), "updates").apply { mkdirs() }
+        } else {
+            File(cacheDir, "updates").apply { mkdirs() }
+        }
+    }
+
+    // ============ PLEIN ÉCRAN ============
+
+    private fun applyFullscreen() {
+        val enabled = prefs.getBoolean("fullscreen_enabled", true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (enabled) {
+                window.setDecorFitsSystemWindows(false)
+                window.insetsController?.let {
+                    it.hide(WindowInsets.Type.systemBars())
+                    it.systemBarsBehavior =
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                window.setDecorFitsSystemWindows(true)
+                window.insetsController?.show(WindowInsets.Type.systemBars())
+            }
+        } else {
+            if (enabled) {
+                window.setFlags(
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN
+                )
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility =
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            }
+        }
+    }
+
+    // ============ RESTE DE LA LOGIQUE ============
 
     private fun langCode(): String = prefs.getString("lang", "ar") ?: "ar"
     private fun isArabic(): Boolean = langCode() == "ar"
@@ -237,7 +402,6 @@ class MainActivity : AppCompatActivity() {
     private fun downloadedDouasFile(): File = File(filesDir, "douas_default.json")
     private fun downloadedAfterSalatFile(): File = File(filesDir, "after_salat.json")
     private fun logosDir(): File = File(filesDir, "logos")
-    private fun updatesDir(): File = File(cacheDir, "updates")
 
     private fun sharedBackupFile(): File {
         @Suppress("DEPRECATION")
@@ -281,6 +445,7 @@ class MainActivity : AppCompatActivity() {
                 put("theme", prefs.getString("theme", "Sombre") ?: "Sombre")
                 put("display_mode", prefs.getString("display_mode", "Cartes") ?: "Cartes")
                 put("hijri_text_size_sp", prefs.getInt("hijri_text_size_sp", 16))
+                put("fullscreen_enabled", prefs.getBoolean("fullscreen_enabled", true))
                 put("background", bgObj)
                 put("manual_clock", clockObj)
                 put("iqamah_offsets_minutes", iqamahObj)
@@ -295,20 +460,30 @@ class MainActivity : AppCompatActivity() {
             }
             val jsonStr = root.toString(2)
             localBackupFile().writeText(jsonStr)
-            val shared = sharedBackupFile()
-            shared.parentFile?.mkdirs()
-            shared.writeText(jsonStr)
+            if (canWriteToDownloads()) {
+                try {
+                    val shared = sharedBackupFile()
+                    shared.parentFile?.mkdirs()
+                    shared.writeText(jsonStr)
+                } catch (_: Exception) {
+                }
+            }
         } catch (_: Exception) {
         }
     }
 
     private fun restoreBackupIfFreshInstall() {
         if (prefs.getBoolean("settings_initialized", false)) return
-        val candidate = when {
-            sharedBackupFile().exists() && sharedBackupFile().length() > 0L -> sharedBackupFile()
-            localBackupFile().exists() && localBackupFile().length() > 0L -> localBackupFile()
-            else -> null
-        } ?: return
+        val candidates = mutableListOf<File>()
+        if (canWriteToDownloads()) {
+            try {
+                val shared = sharedBackupFile()
+                if (shared.exists() && shared.length() > 0L) candidates.add(shared)
+            } catch (_: Exception) {
+            }
+        }
+        if (localBackupFile().exists() && localBackupFile().length() > 0L) candidates.add(localBackupFile())
+        val candidate = candidates.firstOrNull() ?: return
 
         try {
             val root = JSONObject(candidate.readText())
@@ -320,6 +495,7 @@ class MainActivity : AppCompatActivity() {
             editor.putString("theme", s.optString("theme", "Sombre"))
             editor.putString("display_mode", s.optString("display_mode", "Cartes"))
             editor.putInt("hijri_text_size_sp", s.optInt("hijri_text_size_sp", 16).coerceIn(10, 32))
+            editor.putBoolean("fullscreen_enabled", s.optBoolean("fullscreen_enabled", true))
 
             val bg = s.optJSONObject("background")
             if (bg != null) {
@@ -1457,9 +1633,7 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER
                 }
 
-                // Hauteur commune à toutes les cartes (en px)
                 val cardHeightPx = (118 * resources.displayMetrics.density).toInt()
-                // Hauteur réservée pour la ligne du badge d'iqamah (en px)
                 val badgeReservePx = (18 * resources.displayMetrics.density).toInt()
 
                 for (i in prayers.indices) {
@@ -1505,7 +1679,6 @@ class MainActivity : AppCompatActivity() {
                             setPadding(0, 3, 0, 0)
                         })
                     } else {
-                        // Réserve un espace vide de même hauteur que le badge pour garder l'alignement
                         card.addView(View(this).apply {
                             layoutParams = LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1593,6 +1766,12 @@ class MainActivity : AppCompatActivity() {
             setText(normalizeDigits(prefs.getInt("hijri_text_size_sp", 16).toString()))
         }
         layout.addView(hijriSizeInput)
+
+        val fullscreenCheck = CheckBox(this).apply {
+            text = tr("Plein écran", "ملء الشاشة", "Fullscreen")
+            isChecked = prefs.getBoolean("fullscreen_enabled", true)
+        }
+        layout.addView(fullscreenCheck)
 
         val manualCheck = CheckBox(this).apply {
             text = tr(getString(R.string.settings_manual_clock), "ضبط يدوي للتاريخ/الوقت (الحد الأدنى اليوم)", "Manual date/time (min today)")
@@ -1729,12 +1908,38 @@ class MainActivity : AppCompatActivity() {
             text = tr(getString(R.string.backup_save_json), "حفظ نسخة احتياطية JSON", "Save backup JSON")
             setOnClickListener {
                 writeBackupJson()
-                Toast.makeText(this@MainActivity, sharedBackupFile().absolutePath, Toast.LENGTH_LONG).show()
+                val msg = if (canWriteToDownloads()) sharedBackupFile().absolutePath else localBackupFile().absolutePath
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
             }
         })
         layout.addView(Button(this).apply {
             text = tr(getString(R.string.check_apk_update), "التحقق من تحديث التطبيق", "Check APK update")
             setOnClickListener { checkForUpdates(silentIfUpToDate = false) }
+        })
+
+        // Bouton pour demander les permissions stockage si besoin
+        layout.addView(Button(this).apply {
+            text = tr(
+                "Autoriser stockage (Downloads)",
+                "السماح بالتخزين (التنزيلات)",
+                "Allow storage (Downloads)"
+            )
+            setOnClickListener {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    requestManageStoragePermission()
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    ActivityCompat.requestPermissions(
+                        this@MainActivity,
+                        arrayOf(
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                            Manifest.permission.READ_EXTERNAL_STORAGE
+                        ),
+                        REQ_STORAGE
+                    )
+                } else {
+                    Toast.makeText(this@MainActivity, tr("Déjà autorisé", "مسموح مسبقاً", "Already granted"), Toast.LENGTH_SHORT).show()
+                }
+            }
         })
 
         AlertDialog.Builder(this)
@@ -1758,6 +1963,7 @@ class MainActivity : AppCompatActivity() {
                     .putString("wilaya", chosenWilaya)
                     .putString("bg_file", chosenBg)
                     .putInt("hijri_text_size_sp", hijriSp)
+                    .putBoolean("fullscreen_enabled", fullscreenCheck.isChecked)
                     .putBoolean("manual_clock_enabled", manualCheck.isChecked)
                     .putLong("manual_offset_minutes", offsetMin)
                     .putString("manual_min_date_iso", todayIsoDate())
@@ -1781,6 +1987,7 @@ class MainActivity : AppCompatActivity() {
                 applyLanguageDirection()
                 applyBackground()
                 applyTheme()
+                applyFullscreen()
                 lastMinuteRendered = ""
                 lastDouaTickMs = 0L
                 updateClockAndPrayers()
@@ -1954,7 +2161,30 @@ class MainActivity : AppCompatActivity() {
                             if (existing != null && existing.exists() && existing.length() > 0L && pendingApkVersion == latestTag) {
                                 showReadyUpdateDialog(existing, current, latestTag)
                             } else if (apkUrl.isNotBlank()) {
-                                downloadApkInBackground(apkUrl, current, latestTag, silentIfUpToDate)
+                                // Avant téléchargement : s'assurer d'avoir les permissions
+                                if (canWriteToDownloads()) {
+                                    downloadApkInBackground(apkUrl, current, latestTag, silentIfUpToDate)
+                                } else {
+                                    // Demander la permission selon la version Android, puis télécharger
+                                    pendingApkUrl = apkUrl
+                                    pendingCurrentVersion = current
+                                    pendingLatestTag = latestTag
+                                    pendingSilent = silentIfUpToDate
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                        requestManageStoragePermission()
+                                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                        ActivityCompat.requestPermissions(
+                                            this@MainActivity,
+                                            arrayOf(
+                                                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                                Manifest.permission.READ_EXTERNAL_STORAGE
+                                            ),
+                                            REQ_STORAGE
+                                        )
+                                    } else {
+                                        downloadApkInBackground(apkUrl, current, latestTag, silentIfUpToDate)
+                                    }
+                                }
                             } else if (!silentIfUpToDate) {
                                 Toast.makeText(this, normalizeDigits("v$current -> v$latestTag"), Toast.LENGTH_LONG).show()
                             }
@@ -1970,6 +2200,25 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+    }
+
+    // Stockage temporaire pour reprendre le téléchargement après obtention de la permission
+    private var pendingApkUrl: String = ""
+    private var pendingCurrentVersion: String = ""
+    private var pendingLatestTag: String = ""
+    private var pendingSilent: Boolean = false
+
+    private fun maybeResumePendingApkDownload() {
+        if (pendingApkUrl.isNotBlank() && canWriteToDownloads()) {
+            val url = pendingApkUrl
+            val cur = pendingCurrentVersion
+            val tag = pendingLatestTag
+            val silent = pendingSilent
+            pendingApkUrl = ""
+            pendingCurrentVersion = ""
+            pendingLatestTag = ""
+            downloadApkInBackground(url, cur, tag, silent)
         }
     }
 
@@ -2037,7 +2286,7 @@ class MainActivity : AppCompatActivity() {
         if (isFinishing || isDestroyed) return
         AlertDialog.Builder(this)
             .setTitle(tr(getString(R.string.update_title), "تحديث جاهز", "Update ready"))
-            .setMessage(normalizeDigits("v$currentVersion -> v$latestTag"))
+            .setMessage(normalizeDigits("v$currentVersion -> v$latestTag\n${apkFile.absolutePath}"))
             .setPositiveButton(tr("Installer", "تثبيت", "Install")) { _, _ ->
                 triggerManualApkInstall(apkFile)
             }
@@ -2048,6 +2297,26 @@ class MainActivity : AppCompatActivity() {
     private fun triggerManualApkInstall(apkFile: File) {
         try {
             writeBackupJson()
+            // Sur Android 8+ : vérifier la permission "installer des applications inconnues"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (!packageManager.canRequestPackageInstalls()) {
+                    val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                    Toast.makeText(
+                        this,
+                        tr(
+                            "Autorisez l'installation puis relancez l'installation.",
+                            "يرجى السماح بالتثبيت ثم أعد المحاولة.",
+                            "Allow installs then retry."
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return
+                }
+            }
+
             val apkUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
             } else {
