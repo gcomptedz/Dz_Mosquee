@@ -4,12 +4,10 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -139,6 +137,18 @@ class MainActivity : AppCompatActivity() {
         else -> fr
     }
 
+    private fun normalizeDigits(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            when (ch) {
+                in '\u0660'..'\u0669' -> sb.append(('0'.code + (ch.code - '\u0660'.code)).toChar())
+                in '\u06F0'..'\u06F9' -> sb.append(('0'.code + (ch.code - '\u06F0'.code)).toChar())
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
     private fun downloadedScheduleFile(): File = File(filesDir, "Times-1448.json")
     private fun downloadedDouasFile(): File = File(filesDir, "douas_default.json")
 
@@ -196,12 +206,12 @@ class MainActivity : AppCompatActivity() {
     private fun currentVersionName(): String {
         return try {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+                packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
             } else {
                 @Suppress("DEPRECATION")
                 packageManager.getPackageInfo(packageName, 0)
             }
-            info.versionName ?: "1.0.0"
+            normalizeDigits(info.versionName ?: "1.0.0")
         } catch (_: Exception) {
             "1.0.0"
         }
@@ -214,7 +224,7 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 val net = cm.activeNetwork ?: return false
                 val caps = cm.getNetworkCapabilities(net) ?: return false
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
             } else {
                 val info = cm.activeNetworkInfo
                 info != null && info.isConnected
@@ -285,10 +295,14 @@ class MainActivity : AppCompatActivity() {
         }
         mainBg.addView(alertText)
 
+        // Toujours LTR pour garder HH:mm à gauche et :ss à droite même en arabe (RTL)
         val clockRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL
             setPadding(0, 14, 0, 4)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+            }
         }
         clockText = TextView(this).apply {
             textSize = 74f
@@ -297,7 +311,7 @@ class MainActivity : AppCompatActivity() {
         secondsText = TextView(this).apply {
             textSize = 32f
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(6, 0, 0, 0)
+            setPadding(8, 0, 0, 0)
         }
         clockRow.addView(clockText)
         clockRow.addView(secondsText)
@@ -419,7 +433,7 @@ class MainActivity : AppCompatActivity() {
         val city = (prefs.getString("wilaya", "alger") ?: "alger")
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
         val modeLabel = modeDisplayLabel(prefs.getString("display_mode", "Cartes") ?: "Cartes")
-        versionBadge.text = "$city • $modeLabel • v${currentVersionName()}"
+        versionBadge.text = normalizeDigits("$city • $modeLabel • v${currentVersionName()}")
         versionBadge.setTextColor(c["muted"]!!)
     }
 
@@ -460,11 +474,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun formatHijriFallback(): String {
-        return tr("Algérie — 1448H", "الجزائر — 1448 هـ", "Algeria — 1448 AH")
+        return normalizeDigits(tr("Algérie — 1448H", "الجزائر — 1448 هـ", "Algeria — 1448 AH"))
     }
 
     private fun parseTimeToMinutes(hhmm: String): Int? {
-        val parts = hhmm.trim().split(":")
+        val parts = normalizeDigits(hhmm).trim().split(":")
         if (parts.size != 2) return null
         val h = parts[0].trim().toIntOrNull() ?: return null
         val m = parts[1].trim().toIntOrNull() ?: return null
@@ -492,19 +506,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         val now = Date(effectiveMs)
-        val hhmm = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }.format(now)
-        val ss = SimpleDateFormat(":ss", Locale.US).apply { timeZone = tz }.format(now)
+        val hhmm = normalizeDigits(SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }.format(now))
+        val ss = normalizeDigits(SimpleDateFormat(":ss", Locale.US).apply { timeZone = tz }.format(now))
 
         clockText.text = hhmm
         secondsText.text = ss
 
-        val isoDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }.format(now)
+        val isoDate = normalizeDigits(SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }.format(now))
         val dateLocale = when (langCode()) {
             "ar" -> Locale("ar")
             "en" -> Locale.ENGLISH
             else -> Locale.FRENCH
         }
-        val displayDate = SimpleDateFormat("EEEE d MMMM yyyy", dateLocale).apply { timeZone = tz }.format(now)
+        val displayDate = normalizeDigits(SimpleDateFormat("EEEE d MMMM yyyy", dateLocale).apply { timeZone = tz }.format(now))
 
         mosqueText.text = prefs.getString("mosque_name", tr("Mosquée", "مسجد", "Mosque"))
         dateText.text = displayDate
@@ -522,10 +536,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         val missingDateMsg = if (matchedDay == null) {
-            tr(
-                "Aucun horaire trouvé pour $isoDate dans Times-1448.json",
-                "لا توجد مواقيت لـ $isoDate في Times-1448.json",
-                "No schedule found for $isoDate in Times-1448.json"
+            normalizeDigits(
+                tr(
+                    "Aucun horaire trouvé pour $isoDate dans Times-1448.json",
+                    "لا توجد مواقيت لـ $isoDate في Times-1448.json",
+                    "No schedule found for $isoDate in Times-1448.json"
+                )
             )
         } else {
             ""
@@ -548,16 +564,18 @@ class MainActivity : AppCompatActivity() {
             "en" -> matchedDay?.optString("hijri_label_en", "").orEmpty()
             else -> matchedDay?.optString("hijri_label_fr", "").orEmpty()
         }
-        hijriText.text = jsonHijri.ifEmpty {
-            matchedDay?.optString("hijri", "").orEmpty().ifEmpty { formatHijriFallback() }
-        }
+        hijriText.text = normalizeDigits(
+            jsonHijri.ifEmpty {
+                matchedDay?.optString("hijri", "").orEmpty().ifEmpty { formatHijriFallback() }
+            }
+        )
 
         val wilaya = (prefs.getString("wilaya", "alger") ?: "alger").lowercase(Locale.US)
         val offsetObj = rootJson?.optJSONObject("wilaya_offsets_minutes")?.optJSONObject(wilaya)
         val baseTimes = matchedDay?.optJSONObject("base_times") ?: matchedDay
 
         fun adjustedTime(key: String): String {
-            val raw = baseTimes?.optString(key, "--:--") ?: "--:--"
+            val raw = normalizeDigits(baseTimes?.optString(key, "--:--") ?: "--:--")
             val off = offsetObj?.optInt(key, 0) ?: 0
             return if (off == 0) raw else addMinutes(raw, off)
         }
@@ -583,17 +601,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        nextPrayerText.text = if (nextIdx != -1) {
-            val h = diffMin / 60
-            val m = diffMin % 60
-            tr(
-                "${prayers[nextIdx].second} dans ${h} h ${m} m",
-                "${prayers[nextIdx].second} بعد ${h} س و ${m} د",
-                "${prayers[nextIdx].second} in ${h}h ${m}m"
-            )
-        } else {
-            tr("Prochaine prière : Fajr demain", "الصلاة القادمة: الفجر غداً", "Next prayer: Fajr tomorrow")
-        }
+        nextPrayerText.text = normalizeDigits(
+            if (nextIdx != -1) {
+                val h = diffMin / 60
+                val m = diffMin % 60
+                tr(
+                    "${prayers[nextIdx].second} dans ${h} h ${m} m",
+                    "${prayers[nextIdx].second} بعد ${h} س و ${m} د",
+                    "${prayers[nextIdx].second} in ${h}h ${m}m"
+                )
+            } else {
+                tr("Prochaine prière : Fajr demain", "الصلاة القادمة: الفجر غداً", "Next prayer: Fajr tomorrow")
+            }
+        )
 
         renderDisplayMode(prayers, nextIdx)
     }
@@ -629,7 +649,7 @@ class MainActivity : AppCompatActivity() {
                         setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
                     })
                     col.addView(TextView(this).apply {
-                        text = prayers[i].third
+                        text = normalizeDigits(prayers[i].third)
                         textSize = 24f
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(if (isNext) c["accent"]!! else c["text"]!!)
@@ -704,7 +724,7 @@ class MainActivity : AppCompatActivity() {
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f)
                     })
                     row.addView(TextView(this).apply {
-                        text = prayers[i].third
+                        text = normalizeDigits(prayers[i].third)
                         textSize = 18f
                         gravity = Gravity.CENTER
                         setTypeface(typeface, Typeface.BOLD)
@@ -714,7 +734,7 @@ class MainActivity : AppCompatActivity() {
                     val iqamahText = if (key == "chourouq") {
                         "—"
                     } else {
-                        addMinutes(prayers[i].third, iqamahOffset(key, defaults[key] ?: 10))
+                        normalizeDigits(addMinutes(prayers[i].third, iqamahOffset(key, defaults[key] ?: 10)))
                     }
                     row.addView(TextView(this).apply {
                         text = iqamahText
@@ -762,7 +782,7 @@ class MainActivity : AppCompatActivity() {
                         setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
                     })
                     card.addView(TextView(this).apply {
-                        text = prayers[i].third
+                        text = normalizeDigits(prayers[i].third)
                         textSize = 24f
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(if (isNext) c["accent"]!! else c["text"]!!)
@@ -893,7 +913,7 @@ class MainActivity : AppCompatActivity() {
             })
             val et = EditText(this).apply {
                 inputType = InputType.TYPE_CLASS_NUMBER
-                setText(iqamahOffset(key, defaults[key] ?: 10).toString())
+                setText(normalizeDigits(iqamahOffset(key, defaults[key] ?: 10).toString()))
                 layoutParams = LinearLayout.LayoutParams(160, LinearLayout.LayoutParams.WRAP_CONTENT)
             }
             edits[key] = et
@@ -925,7 +945,8 @@ class MainActivity : AppCompatActivity() {
                     .putString("theme", selectedTheme)
                     .putString("display_mode", selectedMode)
                 for ((key, et) in edits) {
-                    val mins = et.text.toString().trim().toIntOrNull()?.coerceIn(0, 90) ?: (defaults[key] ?: 10)
+                    val mins = normalizeDigits(et.text.toString()).trim().toIntOrNull()?.coerceIn(0, 90)
+                        ?: (defaults[key] ?: 10)
                     editor.putInt("iqamah_$key", mins)
                 }
                 editor.apply()
@@ -1036,14 +1057,14 @@ class MainActivity : AppCompatActivity() {
                         if (latestTag.isNotEmpty() && latestTag != current) {
                             AlertDialog.Builder(this)
                                 .setTitle(tr("Mise à jour", "تحديث", "Update"))
-                                .setMessage("v$current -> v$latestTag")
+                                .setMessage(normalizeDigits("v$current -> v$latestTag"))
                                 .setPositiveButton(tr("Télécharger", "تحميل", "Download")) { _, _ ->
                                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)))
                                 }
                                 .setNegativeButton(tr("Plus tard", "لاحقاً", "Later"), null)
                                 .show()
                         } else {
-                            Toast.makeText(this, "v$current", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, normalizeDigits("v$current"), Toast.LENGTH_LONG).show()
                         }
                     }
                 }
