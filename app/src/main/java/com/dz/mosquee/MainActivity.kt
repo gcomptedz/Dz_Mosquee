@@ -1451,10 +1451,17 @@ class MainActivity : AppCompatActivity() {
             }
 
             else -> {
+                // MODE CARTES : toutes les cartes ont la même hauteur et le même alignement
                 val cardsRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
                 }
+
+                // Hauteur commune à toutes les cartes (en px)
+                val cardHeightPx = (118 * resources.displayMetrics.density).toInt()
+                // Hauteur réservée pour la ligne du badge d'iqamah (en px)
+                val badgeReservePx = (18 * resources.displayMetrics.density).toInt()
+
                 for (i in prayers.indices) {
                     val key = prayers[i].first
                     val isNext = i == nextIdx
@@ -1467,8 +1474,9 @@ class MainActivity : AppCompatActivity() {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
                         background = bg
-                        setPadding(12, 16, 12, 14)
-                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        setPadding(12, 14, 12, 12)
+                        minimumHeight = cardHeightPx
+                        layoutParams = LinearLayout.LayoutParams(0, cardHeightPx, 1f).apply {
                             setMargins(6, 0, 6, 0)
                         }
                     }
@@ -1495,6 +1503,14 @@ class MainActivity : AppCompatActivity() {
                             gravity = Gravity.CENTER
                             setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
                             setPadding(0, 3, 0, 0)
+                        })
+                    } else {
+                        // Réserve un espace vide de même hauteur que le badge pour garder l'alignement
+                        card.addView(View(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                badgeReservePx
+                            )
                         })
                     }
                     cardsRow.addView(card)
