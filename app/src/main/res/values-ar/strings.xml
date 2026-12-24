@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- الهوية -->
+    <string name="app_name">مسجد الجزائر</string>
+    <string name="default_mosque_name">مسجد</string>
+
+    <!-- الصلوات -->
+    <string name="prayer_fajr">الفجر</string>
+    <string name="prayer_chourouq">الشروق</string>
+    <string name="prayer_dohr">الظهر</string>
+    <string name="prayer_asr">العصر</string>
+    <string name="prayer_maghrib">المغرب</string>
+    <string name="prayer_icha">العشاء</string>
+    <string name="next_prayer_tomorrow">الصلاة القادمة: الفجر غداً</string>
+    <string name="hijri_fallback">الجزائر — 1448 هـ</string>
+
+    <!-- الحالة والتنبيهات -->
+    <string name="status_online">متصل</string>
+    <string name="status_offline">غير متصل</string>
+    <string name="clock_regression_alert">تنبيه الساعة: تم رصد تاريخ سابق (وضع احتياطي)</string>
+    <string name="missing_schedule_date">لا توجد مواقيت لهذا التاريخ في Times-1448.json</string>
+
+    <!-- الأنماط والمظاهر -->
+    <string name="mode_cards">بطاقات</string>
+    <string name="mode_tv">شاشة المسجد</string>
+    <string name="mode_table">جدول</string>
+    <string name="theme_dark">داكن</string>
+    <string name="theme_light">أبيض</string>
+    <string name="theme_emerald">زمردي</string>
+
+    <!-- الإعدادات -->
+    <string name="settings_button">⚙ الإعدادات</string>
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_save">حفظ</string>
+    <string name="settings_close">إغلاق</string>
+    <string name="settings_mosque_name">اسم المسجد:</string>
+    <string name="settings_wilaya_25">المدينة / الولاية (25 ولاية):</string>
+    <string name="settings_background_black">خلفية الشاشة (الافتراضي: أسود):</string>
+    <string name="settings_hijri_size">حجم خط التاريخ الهجري (sp):</string>
+    <string name="settings_manual_clock">ضبط يدوي للتاريخ/الوقت (الحد الأدنى اليوم)</string>
+    <string name="settings_pick_datetime">اختيار التاريخ والوقت</string>
+    <string name="settings_min_date_today">الحد الأدنى: اليوم</string>
+    <string name="settings_iqamah_minutes">دقائق الإقامة:</string>
+    <string name="settings_phase_durations">مدد المراحل (ثانية):</string>
+
+    <!-- التحميل والنسخ الاحتياطي -->
+    <string name="download_in_progress">جاري التحميل...</string>
+    <string name="download_schedules">تحميل Times-1448.json</string>
+    <string name="download_douas_all">تحميل الأذكار + أذكار بعد الصلاة</string>
+    <string name="download_logos_bg">تحميل الشعارات والخلفيات</string>
+    <string name="schedules_updated">تم تحديث المواقيت.</string>
+    <string name="douas_updated">تم تحديث الأذكار.</string>
+    <string name="after_salat_updated">تم تحديث أذكار بعد الصلاة.</string>
+    <string name="backup_save_json">حفظ نسخة احتياطية JSON</string>
+    <string name="check_apk_update">التحقق من تحديث التطبيق</string>
+    <string name="checking_update">جاري التحقق...</string>
+    <string name="update_title">تحديث</string>
+    <string name="update_download">تحميل</string>
+    <string name="update_later">لاحقاً</string>
+
+    <!-- دورة الصلاة (7 مراحل) -->
+    <string name="phase_adhan_doua_title">دعاء بعد الأذان</string>
+    <string name="phase_phone_reminder_title">تنبيه مهم</string>
+    <string name="phase_phone_reminder_body">يرجى إغلاق الهاتف أو وضعه على الصامت</string>
+    <string name="phase_iqamah_prefix">إقامة</string>
+    <string name="phase_iqamah_ready">استعدوا للصلاة</string>
+    <string name="phase_salat_prefix">الصلاة الآن</string>
+    <string name="phase_after_salat_title">أذكار بعد الصلاة</string>
+
+    <!-- احتياطي بدء التشغيل -->
+    <string name="startup_error_prefix">خطأ في التشغيل:</string>
+</resources>
