@@ -2,20 +2,31 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- ==================== RÉSEAU ==================== -->
     <!-- Téléchargement des horaires, douas, logos, fonds d'écran et vérification de mise à jour -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Repli stockage partagé (Download/Dz_Mosquee/dz_mosquee_backup.json) sur Android <= 9 -->
+    <!-- ==================== STOCKAGE ==================== -->
+    <!-- Android <= 9 (API <= 28) : accès direct au stockage externe -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28"
         tools:ignore="ScopedStorage" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
+        android:maxSdkVersion="32" />
 
-    <!-- Déclaration non obligatoire pour rester compatible avec les TV Box / tablettes -->
+    <!-- Android 11+ (API >= 30) : accès complet au stockage pour écrire dans Downloads -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
+    <!-- ==================== INSTALLATION APK ==================== -->
+    <!-- Android 8+ (API >= 26) : installer des applications inconnues -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- ==================== COMPATIBILITÉ TV / TABLETTE ==================== -->
     <uses-feature
         android:name="android.software.leanback"
         android:required="false" />
@@ -23,6 +34,7 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
+    <!-- ==================== APPLICATION ==================== -->
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -30,13 +42,17 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.NoActionBar"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="false"
+        android:requestLegacyExternalStorage="true"
+        tools:targetApi="30">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -44,6 +60,7 @@
             </intent-filter>
         </activity>
 
+        <!-- FileProvider : expose les fichiers pour l'installation d'APK -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
