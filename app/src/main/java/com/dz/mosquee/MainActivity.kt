@@ -973,6 +973,7 @@ class MainActivity : AppCompatActivity() {
 
         when (matchedPhase) {
             PrayerPhase.ADHAN_LOGO -> {
+                overlaySubText.visibility = View.VISIBLE
                 overlayTitle.text = tr("أذان $matchedLabel", "أذان $matchedLabel", "Adhan $matchedLabel")
                 val bmp = loadLogoBitmap("adhanlogo$logoIndex.png")
                 if (bmp != null) {
@@ -989,17 +990,16 @@ class MainActivity : AppCompatActivity() {
 
             PrayerPhase.ADHAN_DOUA -> {
                 overlayImage.visibility = View.GONE
+                overlaySubText.visibility = View.VISIBLE
                 overlayTitle.text = tr(getString(R.string.phase_adhan_doua_title), "دعاء بعد الأذان", "Supplication after Adhan")
                 overlayText.textSize = 28f
                 overlayText.text = "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ وَالصَّلَاةِ الْقَائِمَةِ آتِ مُحَمَّداً الْوَسِيلَةَ وَالْفَضِيلَةَ"
                 val iqamahSec = ((activeIqamahEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
                 val iqamahClock = formatMmSs(iqamahSec)
-                val remSec = ((activeAdhanEpochMs + (d1 + d2) * 1000L - nowMs) / 1000L).coerceAtLeast(0L)
-                val remClock = formatMmSs(remSec)
                 overlaySubText.text = tr(
-                    "Iqamah dans $iqamahClock • $remClock",
-                    "الإقامة بعد $iqamahClock • $remClock",
-                    "Iqamah in $iqamahClock • $remClock"
+                    "Iqamah dans $iqamahClock",
+                    "الإقامة بعد $iqamahClock",
+                    "Iqamah in $iqamahClock"
                 )
             }
 
@@ -1008,11 +1008,13 @@ class MainActivity : AppCompatActivity() {
                 overlayTitle.text = tr(getString(R.string.phase_phone_reminder_title), "تنبيه مهم", "IMPORTANT REMINDER")
                 overlayText.textSize = 32f
                 overlayText.text = tr(getString(R.string.phase_phone_reminder_body), "يرجى إغلاق الهاتف أو وضعه على الصامت", "Please turn off or silence your phone")
-                overlaySubText.text = "اللَّهُمَّ انْفَعْنَا بِمَا عَلَّمْتَنَا"
+                overlaySubText.text = ""
+                overlaySubText.visibility = View.GONE
             }
 
             PrayerPhase.IQAMAH_COUNTDOWN -> {
                 overlayImage.visibility = View.GONE
+                overlaySubText.visibility = View.VISIBLE
                 overlayTitle.text = "${tr(getString(R.string.phase_iqamah_prefix), "إقامة", "IQAMAH")} — $matchedLabel"
                 val remSec = ((activeIqamahEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
                 overlayText.textSize = 110f
@@ -1021,6 +1023,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             PrayerPhase.SALAT_LOGO -> {
+                overlaySubText.visibility = View.VISIBLE
                 overlayTitle.text = "${tr(getString(R.string.phase_salat_prefix), "الصلاة الآن", "PRAYER IN PROGRESS")} — $matchedLabel"
                 val bmp = loadLogoBitmap("salatlogo1.png")
                 if (bmp != null) {
@@ -1037,6 +1040,7 @@ class MainActivity : AppCompatActivity() {
 
             PrayerPhase.AFTER_SALAT_DOUAS -> {
                 overlayImage.visibility = View.GONE
+                overlaySubText.visibility = View.VISIBLE
                 val elapsedAfterMs = (nowMs - (activeIqamahEpochMs + d5Salat * 1000L)).coerceAtLeast(0L)
                 val idx = if (afterCount > 0) ((elapsedAfterMs / (d6PerDoua * 1000L)).toInt() % afterCount) else 0
                 val item = arrAfter?.optJSONObject(idx)
@@ -1189,11 +1193,19 @@ class MainActivity : AppCompatActivity() {
             if (nextIdx != -1) {
                 val h = diffMin / 60
                 val m = diffMin % 60
-                tr(
-                    "${prayers[nextIdx].second} dans ${h} h ${m} m",
-                    "${prayers[nextIdx].second} بعد ${h} س و ${m} د",
-                    "${prayers[nextIdx].second} in ${h}h ${m}m"
-                )
+                if (h == 0) {
+                    tr(
+                        "${prayers[nextIdx].second} dans $m min",
+                        "${prayers[nextIdx].second} بعد $m د",
+                        "${prayers[nextIdx].second} in ${m}m"
+                    )
+                } else {
+                    tr(
+                        "${prayers[nextIdx].second} dans ${h} h ${m} m",
+                        "${prayers[nextIdx].second} بعد ${h} س و ${m} د",
+                        "${prayers[nextIdx].second} in ${h}h ${m}m"
+                    )
+                }
             } else {
                 tr(getString(R.string.next_prayer_tomorrow), "الصلاة القادمة: الفجر غداً", "Next prayer: Fajr tomorrow")
             }
