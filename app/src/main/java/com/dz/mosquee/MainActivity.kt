@@ -36,6 +36,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -63,6 +64,10 @@ class MainActivity : AppCompatActivity() {
 
     private var afterSalatArray: JSONArray? = null
     private var afterSalatDefaultSec: Int = 15
+
+    private var isDownloadingApk: Boolean = false
+    private var pendingApkFile: File? = null
+    private var pendingApkVersion: String = ""
 
     private enum class PrayerPhase {
         NONE,
@@ -142,6 +147,8 @@ class MainActivity : AppCompatActivity() {
             loadLocalSchedules()
             loadLocalDouas()
             loadLocalAfterSalat()
+            loadPendingApkIfExists()
+
             buildUi()
             applyLanguageDirection()
             applyTheme()
@@ -159,6 +166,13 @@ class MainActivity : AppCompatActivity() {
                 downloadDouasFromGitHub(silentIfOffline = true)
                 downloadAfterSalatFromGitHub(silentIfOffline = true)
                 downloadLogosFromGitHub(silentIfOffline = true)
+            }
+
+            val lastCheckMs = prefs.getLong("last_update_check_ms", 0L)
+            val oneDayMs = 24L * 60L * 60L * 1000L
+            if (isNetworkConnected() && System.currentTimeMillis() - lastCheckMs > oneDayMs) {
+                prefs.edit().putLong("last_update_check_ms", System.currentTimeMillis()).apply()
+                checkForUpdates(silentIfUpToDate = true)
             }
         } catch (e: Exception) {
             val tv = TextView(this).apply {
@@ -222,6 +236,7 @@ class MainActivity : AppCompatActivity() {
     private fun downloadedDouasFile(): File = File(filesDir, "douas_default.json")
     private fun downloadedAfterSalatFile(): File = File(filesDir, "after_salat.json")
     private fun logosDir(): File = File(filesDir, "logos")
+    private fun updatesDir(): File = File(cacheDir, "updates")
 
     private fun sharedBackupFile(): File {
         @Suppress("DEPRECATION")
@@ -447,6 +462,20 @@ class MainActivity : AppCompatActivity() {
                 put("en", "Seek forgiveness from Allah.")
                 put("duration_seconds", 15)
             })
+        }
+    }
+
+    private fun loadPendingApkIfExists() {
+        val savedPath = prefs.getString("pending_apk_path", "") ?: ""
+        val savedVersion = prefs.getString("pending_apk_version", "") ?: ""
+        if (savedPath.isNotBlank() && savedVersion.isNotBlank()) {
+            val f = File(savedPath)
+            if (f.exists() && f.length() > 0L && isRemoteVersionNewer(currentVersionName(), savedVersion)) {
+                pendingApkFile = f
+                pendingApkVersion = savedVersion
+            } else {
+                prefs.edit().remove("pending_apk_path").remove("pending_apk_version").apply()
+            }
         }
     }
 
@@ -694,7 +723,6 @@ class MainActivity : AppCompatActivity() {
             addView(mainBg)
         })
 
-        // Overlay 100 % opaque pour masquer l'écran principal pendant le cycle de prière
         overlayContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -774,7 +802,6 @@ class MainActivity : AppCompatActivity() {
         val c = themeColors()
         val hasBg = !(prefs.getString("bg_file", "") ?: "").isBlank() && prefs.getString("bg_file", "") != "none"
         mainBg.setBackgroundColor(if (hasBg) Color.parseColor("#88000000") else c["bg"]!!)
-        // Toujours opaque sur l'overlay pour éviter toute transparence sur l'écran 0
         overlayContainer.setBackgroundColor(c["bg"]!!)
         hijriText.setTextColor(c["accent"]!!)
         hijriText.textSize = prefs.getInt("hijri_text_size_sp", 16).toFloat()
@@ -1405,6 +1432,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val readyApk = pendingApkFile
+        if (readyApk != null && readyApk.exists() && readyApk.length() > 0L) {
+            layout.addView(Button(this).apply {
+                text = tr(
+                    "Installer MAJ v$pendingApkVersion",
+                    "تثبيت التحديث v$pendingApkVersion",
+                    "Install update v$pendingApkVersion"
+                )
+                setOnClickListener { triggerManualApkInstall(readyApk) }
+            })
+        }
+
         layout.addView(TextView(this).apply {
             text = tr(getString(R.string.settings_mosque_name), "اسم المسجد:", "Mosque name:")
             setTypeface(typeface, Typeface.BOLD)
@@ -1591,7 +1630,7 @@ class MainActivity : AppCompatActivity() {
         })
         layout.addView(Button(this).apply {
             text = tr(getString(R.string.check_apk_update), "التحقق من تحديث التطبيق", "Check APK update")
-            setOnClickListener { checkForUpdates() }
+            setOnClickListener { checkForUpdates(silentIfUpToDate = false) }
         })
 
         AlertDialog.Builder(this)
@@ -1758,8 +1797,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkForUpdates() {
-        Toast.makeText(this, tr(getString(R.string.checking_update), "جاري التحقق...", "Checking..."), Toast.LENGTH_SHORT).show()
+    private fun isRemoteVersionNewer(current: String, remote: String): Boolean {
+        val cParts = normalizeDigits(current).split(".").map { it.toIntOrNull() ?: 0 }
+        val rParts = normalizeDigits(remote).split(".").map { it.toIntOrNull() ?: 0 }
+        val maxLen = maxOf(cParts.size, rParts.size)
+        for (i in 0 until maxLen) {
+            val c = cParts.getOrElse(i) { 0 }
+            val r = rParts.getOrElse(i) { 0 }
+            if (r > c) return true
+            if (r < c) return false
+        }
+        return false
+    }
+
+    private fun checkForUpdates(silentIfUpToDate: Boolean = false) {
+        if (!silentIfUpToDate) {
+            Toast.makeText(
+                this,
+                tr(getString(R.string.checking_update), "جاري التحقق...", "Checking..."),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
         thread {
             try {
                 val conn = (URL("https://api.github.com/repos/gcomptedz/Dz_Mosquee/releases/latest").openConnection() as HttpURLConnection).apply {
@@ -1769,25 +1827,144 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (conn.responseCode == 200) {
                     val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                    val latestTag = json.optString("tag_name", "").removePrefix("v")
-                    val current = currentVersionName()
-                    val apkUrl = json.optString("html_url", "https://github.com/gcomptedz/Dz_Mosquee/releases")
+                    val latestTag = json.optString("tag_name", "").removePrefix("v").trim()
+                    val current = currentVersionName().trim()
+
+                    var apkUrl = ""
+                    val assetsArr = json.optJSONArray("assets")
+                    if (assetsArr != null) {
+                        for (i in 0 until assetsArr.length()) {
+                            val asset = assetsArr.optJSONObject(i) ?: continue
+                            val name = asset.optString("name", "").lowercase(Locale.US)
+                            val dlUrl = asset.optString("browser_download_url", "")
+                            if (name.endsWith(".apk") && dlUrl.isNotBlank()) {
+                                apkUrl = dlUrl
+                                break
+                            }
+                        }
+                    }
+
                     runOnUiThread {
-                        if (latestTag.isNotEmpty() && latestTag != current) {
-                            AlertDialog.Builder(this)
-                                .setTitle(tr(getString(R.string.update_title), "تحديث", "Update"))
-                                .setMessage(normalizeDigits("v$current -> v$latestTag"))
-                                .setPositiveButton(tr(getString(R.string.update_download), "تحميل", "Download")) { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))) }
-                                .setNegativeButton(tr(getString(R.string.update_later), "لاحقاً", "Later"), null)
-                                .show()
-                        } else {
+                        if (latestTag.isNotEmpty() && isRemoteVersionNewer(current, latestTag)) {
+                            val existing = pendingApkFile
+                            if (existing != null && existing.exists() && existing.length() > 0L && pendingApkVersion == latestTag) {
+                                showReadyUpdateDialog(existing, current, latestTag)
+                            } else if (apkUrl.isNotBlank()) {
+                                downloadApkInBackground(apkUrl, current, latestTag, silentIfUpToDate)
+                            } else if (!silentIfUpToDate) {
+                                Toast.makeText(this, normalizeDigits("v$current -> v$latestTag"), Toast.LENGTH_LONG).show()
+                            }
+                        } else if (!silentIfUpToDate) {
                             Toast.makeText(this, normalizeDigits("v$current"), Toast.LENGTH_LONG).show()
                         }
                     }
                 }
             } catch (_: Exception) {
-                runOnUiThread { Toast.makeText(this, getString(R.string.status_offline), Toast.LENGTH_SHORT).show() }
+                if (!silentIfUpToDate) {
+                    runOnUiThread {
+                        Toast.makeText(this, getString(R.string.status_offline), Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
+        }
+    }
+
+    private fun downloadApkInBackground(apkUrl: String, currentVersion: String, latestTag: String, silent: Boolean) {
+        if (isDownloadingApk) return
+        isDownloadingApk = true
+        if (!silent) {
+            Toast.makeText(this, tr(getString(R.string.download_in_progress), "جاري التحميل...", "Downloading..."), Toast.LENGTH_SHORT).show()
+        }
+
+        thread {
+            val dir = updatesDir().apply { mkdirs() }
+            val finalFile = File(dir, "Dz_Mosquee-v$latestTag.apk")
+            val tempFile = File(dir, "Dz_Mosquee-v$latestTag.apk.part")
+            var success = false
+
+            try {
+                val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    instanceFollowRedirects = true
+                }
+                if (conn.responseCode == 200) {
+                    conn.inputStream.use { inp ->
+                        FileOutputStream(tempFile).use { out ->
+                            val buf = ByteArray(16 * 1024)
+                            while (true) {
+                                val n = inp.read(buf)
+                                if (n <= 0) break
+                                out.write(buf, 0, n)
+                            }
+                            out.flush()
+                        }
+                    }
+                    if (tempFile.length() > 100_000L) {
+                        if (finalFile.exists()) finalFile.delete()
+                        success = tempFile.renameTo(finalFile)
+                    }
+                }
+            } catch (_: Exception) {
+                success = false
+            } finally {
+                if (tempFile.exists()) tempFile.delete()
+                isDownloadingApk = false
+            }
+
+            runOnUiThread {
+                if (success && finalFile.exists()) {
+                    writeBackupJson()
+                    pendingApkFile = finalFile
+                    pendingApkVersion = latestTag
+                    prefs.edit()
+                        .putString("pending_apk_path", finalFile.absolutePath)
+                        .putString("pending_apk_version", latestTag)
+                        .apply()
+                    showReadyUpdateDialog(finalFile, currentVersion, latestTag)
+                } else if (!silent) {
+                    Toast.makeText(this, getString(R.string.status_offline), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun showReadyUpdateDialog(apkFile: File, currentVersion: String, latestTag: String) {
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle(tr(getString(R.string.update_title), "تحديث جاهز", "Update ready"))
+            .setMessage(normalizeDigits("v$currentVersion -> v$latestTag"))
+            .setPositiveButton(tr("Installer", "تثبيت", "Install")) { _, _ ->
+                triggerManualApkInstall(apkFile)
+            }
+            .setNegativeButton(tr(getString(R.string.update_later), "لاحقاً", "Later"), null)
+            .show()
+    }
+
+    private fun triggerManualApkInstall(apkFile: File) {
+        try {
+            writeBackupJson()
+            val apkUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+            } else {
+                @Suppress("DEPRECATION")
+                Uri.fromFile(apkFile)
+            }
+
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "${getString(R.string.startup_error_prefix)} ${e.message ?: ""}",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 }
