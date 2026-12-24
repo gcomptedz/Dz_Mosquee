@@ -4,16 +4,19 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -193,7 +196,7 @@ class MainActivity : AppCompatActivity() {
     private fun currentVersionName(): String {
         return try {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+                packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
             } else {
                 @Suppress("DEPRECATION")
                 packageManager.getPackageInfo(packageName, 0)
@@ -211,7 +214,7 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 val net = cm.activeNetwork ?: return false
                 val caps = cm.getNetworkCapabilities(net) ?: return false
-                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             } else {
                 val info = cm.activeNetworkInfo
                 info != null && info.isConnected
@@ -460,6 +463,15 @@ class MainActivity : AppCompatActivity() {
         return tr("Algérie — 1448H", "الجزائر — 1448 هـ", "Algeria — 1448 AH")
     }
 
+    private fun parseTimeToMinutes(hhmm: String): Int? {
+        val parts = hhmm.trim().split(":")
+        if (parts.size != 2) return null
+        val h = parts[0].trim().toIntOrNull() ?: return null
+        val m = parts[1].trim().toIntOrNull() ?: return null
+        if (h !in 0..23 || m !in 0..59) return null
+        return h * 60 + m
+    }
+
     private fun updateClockAndPrayers() {
         val elapsed = SystemClock.elapsedRealtime()
         rotateDouaIfNeeded(elapsed)
@@ -485,18 +497,6 @@ class MainActivity : AppCompatActivity() {
 
         clockText.text = hhmm
         secondsText.text = ss
-        alertText.text = if (regressed) {
-            tr(
-                "ALERTE HORLOGE : date TV antérieure détectée (mode secours)",
-                "تنبيه الساعة: تم رصد تاريخ سابق (وضع احتياطي)",
-                "CLOCK ALERT: earlier system date detected (fallback mode)"
-            )
-        } else {
-            ""
-        }
-
-        if (hhmm == lastMinuteRendered && displayHost.childCount > 0) return
-        lastMinuteRendered = hhmm
 
         val isoDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }.format(now)
         val dateLocale = when (langCode()) {
@@ -520,6 +520,28 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
+        val missingDateMsg = if (matchedDay == null) {
+            tr(
+                "Aucun horaire trouvé pour $isoDate dans Times-1448.json",
+                "لا توجد مواقيت لـ $isoDate في Times-1448.json",
+                "No schedule found for $isoDate in Times-1448.json"
+            )
+        } else {
+            ""
+        }
+
+        alertText.text = when {
+            regressed -> tr(
+                "ALERTE HORLOGE : date TV antérieure détectée (mode secours)",
+                "تنبيه الساعة: تم رصد تاريخ سابق (وضع احتياطي)",
+                "CLOCK ALERT: earlier system date detected (fallback mode)"
+            )
+            else -> missingDateMsg
+        }
+
+        if (hhmm == lastMinuteRendered && displayHost.childCount > 0) return
+        lastMinuteRendered = hhmm
 
         val jsonHijri = when (langCode()) {
             "ar" -> matchedDay?.optString("hijri_label_ar", "").orEmpty()
@@ -549,18 +571,15 @@ class MainActivity : AppCompatActivity() {
             Triple("icha", tr("ISHA", "العشاء", "ISHA"), adjustedTime("icha"))
         )
 
-        val nowMin = hhmm.substring(0, 2).toInt() * 60 + hhmm.substring(3, 5).toInt()
+        val nowMin = parseTimeToMinutes(hhmm) ?: 0
         var nextIdx = -1
         var diffMin = -1
         for (i in prayers.indices) {
-            val t = prayers[i].third
-            if (t.contains(":")) {
-                val pMin = t.substring(0, 2).toInt() * 60 + t.substring(3, 5).toInt()
-                if (pMin > nowMin) {
-                    nextIdx = i
-                    diffMin = pMin - nowMin
-                    break
-                }
+            val pMin = parseTimeToMinutes(prayers[i].third) ?: continue
+            if (pMin > nowMin) {
+                nextIdx = i
+                diffMin = pMin - nowMin
+                break
             }
         }
 
@@ -757,12 +776,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addMinutes(hhmm: String, add: Int): String {
-        if (!hhmm.contains(":")) return "--:--"
-        val parts = hhmm.split(":")
-        val h = parts[0].toIntOrNull() ?: return "--:--"
-        val m = parts[1].toIntOrNull() ?: return "--:--"
+        val baseMin = parseTimeToMinutes(hhmm) ?: return "--:--"
         val dayMin = 24 * 60
-        val total = ((h * 60 + m + add) % dayMin + dayMin) % dayMin
+        val total = ((baseMin + add) % dayMin + dayMin) % dayMin
         return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
 
@@ -876,7 +892,7 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
             val et = EditText(this).apply {
-                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                inputType = InputType.TYPE_CLASS_NUMBER
                 setText(iqamahOffset(key, defaults[key] ?: 10).toString())
                 layoutParams = LinearLayout.LayoutParams(160, LinearLayout.LayoutParams.WRAP_CONTENT)
             }
