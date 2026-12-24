@@ -1,0 +1,76 @@
+{
+  "version": "1.0",
+  "default_duration_seconds": 15,
+  "items": [
+    {
+      "id": "istighfar",
+      "title_ar": "الاستغفار",
+      "title_fr": "Istighfar",
+      "title_en": "Seeking forgiveness",
+      "ar": "أَسْتَغْفِرُ اللَّهَ (ثلاثاً)",
+      "fr": "Demander pardon à Allah (3 fois)",
+      "en": "Seek forgiveness from Allah (3 times)",
+      "duration_seconds": 15
+    },
+    {
+      "id": "salam",
+      "title_ar": "السلام",
+      "title_fr": "Salutation après la prière",
+      "title_en": "Peace after prayer",
+      "ar": "اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ",
+      "fr": "Invocation d'invocation de la paix après le taslim.",
+      "en": "Supplication acknowledging Allah as the source of peace.",
+      "duration_seconds": 15
+    },
+    {
+      "id": "ayat_kursi",
+      "title_ar": "آية الكرسي",
+      "title_fr": "Ayat Al-Kursi (Verset du Trône)",
+      "title_en": "Ayat Al-Kursi",
+      "ar": "[Insérer ici le texte arabe complet d'Ayat Al-Kursi - Sourate 2, verset 255]",
+      "fr": "[Insérer ici votre traduction française d'Ayat Al-Kursi]",
+      "en": "[Insert your English translation of Ayat Al-Kursi]",
+      "duration_seconds": 30
+    },
+    {
+      "id": "ikhlas",
+      "title_ar": "سورة الإخلاص",
+      "title_fr": "Sourate Al-Ikhlas",
+      "title_en": "Surah Al-Ikhlas",
+      "ar": "بسم الله الرحمن الرحيم قُلۡ هُوَ ٱللَّهُ أَحَدٌ (1) ٱللَّهُ ٱلصَّمَدُ (2) لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ (3) وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدُۢ (4)",
+      "fr": "بسم الله الرحمن الرحيم قُلۡ هُوَ ٱللَّهُ أَحَدٌ (1) ٱللَّهُ ٱلصَّمَدُ (2) لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ (3) وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدُۢ (4)",
+      "en": "بسم الله الرحمن الرحيم قُلۡ هُوَ ٱللَّهُ أَحَدٌ (1) ٱللَّهُ ٱلصَّمَدُ (2) لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ (3) وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدُۢ (4)",
+      "duration_seconds": 15
+    },
+    {
+      "id": "falaq",
+      "title_ar": "سورة الفلق",
+      "title_fr": "Sourate Al-Falaq",
+      "title_en": "Surah Al-Falaq",
+      "ar": "بسم الله الرحمن الرحيم قُلۡ أَعُوذُ بِرَبِّ ٱلۡفَلَقِ (1) مِن شَرِّ مَا خَلَقَ (2) وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ (3) وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِي ٱلۡعُقَدِ (4) وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ (5)",
+      "fr": "بسم الله الرحمن الرحيم قُلۡ أَعُوذُ بِرَبِّ ٱلۡفَلَقِ (1) مِن شَرِّ مَا خَلَقَ (2) وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ (3) وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِي ٱلۡعُقَدِ (4) وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ (5)",
+      "en": "بسم الله الرحمن الرحيم قُلۡ أَعُوذُ بِرَبِّ ٱلۡفَلَقِ (1) مِن شَرِّ مَا خَلَقَ (2) وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ (3) وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِي ٱلۡعُقَدِ (4) وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ (5)",
+      "duration_seconds": 15
+    },
+    {
+      "id": "nas",
+      "title_ar": "سورة الناس",
+      "title_fr": "Sourate An-Nas",
+      "title_en": "Surah An-Nas",
+      "ar": "بسم الله الرحمن الرحيم قُلۡ أَعُوذُ بِرَبِّ ٱلنَّاسِ (1) مَلِكِ ٱلنَّاسِ (2) إِلَٰهِ ٱلنَّاسِ (3) مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ (4) ٱلَّذِي يُوَسۡوِسُ فِي صُدُورِ ٱلنَّاسِ (5) مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ (6)",
+      "fr": "بسم الله الرحمن الرحيم قُلۡ أَعُوذُ بِرَبِّ ٱلنَّاسِ (1) مَلِكِ ٱلنَّاسِ (2) إِلَٰهِ ٱلنَّاسِ (3) مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ (4) ٱلَّذِي يُوَسۡوِسُ فِي صُدُورِ ٱلنَّاسِ (5) مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ (6)",
+      "en": "بسم الله الرحمن الرحيم قُلۡ أَعُوذُ بِرَبِّ ٱلنَّاسِ (1) مَلِكِ ٱلنَّاسِ (2) إِلَٰهِ ٱلنَّاسِ (3) مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ (4) ٱلَّذِي يُوَسۡوِسُ فِي صُدُورِ ٱلنَّاسِ (5) مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ (6)",
+      "duration_seconds": 15
+    },
+    {
+      "id": "tasbih",
+      "title_ar": "التسبيح",
+      "title_fr": "Tasbih (33 fois chacun)",
+      "title_en": "Tasbih (33 times each)",
+      "ar": "سُبْحَانَ اللَّهِ (33) • الْحَمْدُ لِلَّهِ (33) • اللَّهُ أَكْبَرُ (33)",
+      "fr": "Répéter SubhanAllah, Alhamdulillah et Allahu Akbar (33 fois chacun).",
+      "en": "Repeat SubhanAllah, Alhamdulillah, and Allahu Akbar (33 times each).",
+      "duration_seconds": 25
+    }
+  ]
+}
