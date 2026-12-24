@@ -211,6 +211,13 @@ class MainActivity : AppCompatActivity() {
         return sb.toString()
     }
 
+    private fun formatMmSs(totalSec: Long): String {
+        val safeSec = totalSec.coerceAtLeast(0L)
+        val mm = safeSec / 60L
+        val ss = safeSec % 60L
+        return normalizeDigits(String.format(Locale.US, "%02d:%02d", mm, ss))
+    }
+
     private fun downloadedScheduleFile(): File = File(filesDir, "Times-1448.json")
     private fun downloadedDouasFile(): File = File(filesDir, "douas_default.json")
     private fun downloadedAfterSalatFile(): File = File(filesDir, "after_salat.json")
@@ -570,7 +577,11 @@ class MainActivity : AppCompatActivity() {
         val centerDateBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, 6, 0, 2)
+            setPadding(18, 6, 18, 6)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#99000000"))
+                cornerRadius = 12f
+            }
         }
         dateText = TextView(this).apply {
             textSize = 17f
@@ -581,6 +592,7 @@ class MainActivity : AppCompatActivity() {
             textSize = prefs.getInt("hijri_text_size_sp", 16).toFloat()
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, 2, 0, 0)
+            setShadowLayer(6f, 0f, 0f, Color.BLACK)
         }
         centerDateBox.addView(dateText)
         centerDateBox.addView(hijriText)
@@ -682,11 +694,13 @@ class MainActivity : AppCompatActivity() {
             addView(mainBg)
         })
 
+        // Overlay 100 % opaque pour masquer l'écran principal pendant le cycle de prière
         overlayContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(48, 36, 48, 36)
             visibility = View.GONE
+            alpha = 0f
             isClickable = true
             isFocusable = true
             layoutParams = FrameLayout.LayoutParams(
@@ -760,10 +774,11 @@ class MainActivity : AppCompatActivity() {
         val c = themeColors()
         val hasBg = !(prefs.getString("bg_file", "") ?: "").isBlank() && prefs.getString("bg_file", "") != "none"
         mainBg.setBackgroundColor(if (hasBg) Color.parseColor("#88000000") else c["bg"]!!)
-        overlayContainer.setBackgroundColor(if (hasBg) Color.parseColor("#CC000000") else c["bg"]!!)
+        // Toujours opaque sur l'overlay pour éviter toute transparence sur l'écran 0
+        overlayContainer.setBackgroundColor(c["bg"]!!)
         hijriText.setTextColor(c["accent"]!!)
         hijriText.textSize = prefs.getInt("hijri_text_size_sp", 16).toFloat()
-        dateText.setTextColor(c["text"]!!)
+        dateText.setTextColor(Color.WHITE)
         mosqueText.setTextColor(c["text"]!!)
         clockText.setTextColor(c["text"]!!)
         secondsText.setTextColor(c["accent"]!!)
@@ -858,6 +873,26 @@ class MainActivity : AppCompatActivity() {
         return parsed?.time
     }
 
+    private fun showOverlayWithFade() {
+        if (overlayContainer.visibility != View.VISIBLE) {
+            overlayContainer.alpha = 0f
+            overlayContainer.visibility = View.VISIBLE
+            overlayContainer.animate().alpha(1f).setDuration(250L).start()
+        } else if (overlayContainer.alpha < 1f) {
+            overlayContainer.alpha = 1f
+        }
+        mainBg.visibility = View.INVISIBLE
+    }
+
+    private fun hideOverlay() {
+        if (overlayContainer.visibility != View.GONE) {
+            overlayContainer.animate().cancel()
+            overlayContainer.alpha = 0f
+            overlayContainer.visibility = View.GONE
+        }
+        mainBg.visibility = View.VISIBLE
+    }
+
     private fun updatePrayerOverlay(nowMs: Long, prayers: List<Triple<String, String, String>>, defaultsIqamah: Map<String, Int>) {
         val adhanKeys = listOf("fajr", "dohr", "asr", "maghrib", "icha")
         val d1 = phaseDurationSec("adhan_logo", 90)
@@ -914,7 +949,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (matchedPhase == PrayerPhase.NONE) {
-            overlayContainer.visibility = View.GONE
+            hideOverlay()
             activePrayerKey = ""
             return
         }
@@ -925,9 +960,8 @@ class MainActivity : AppCompatActivity() {
         activeIqamahEpochMs = matchedIqamahMs
 
         val c = themeColors()
-        val hasBg = !(prefs.getString("bg_file", "") ?: "").isBlank() && prefs.getString("bg_file", "") != "none"
-        overlayContainer.visibility = View.VISIBLE
-        overlayContainer.setBackgroundColor(if (hasBg) Color.parseColor("#CC000000") else c["bg"]!!)
+        overlayContainer.setBackgroundColor(c["bg"]!!)
+        showOverlayWithFade()
 
         val logoIndex = when (matchedKey) {
             "fajr" -> 1
@@ -950,7 +984,7 @@ class MainActivity : AppCompatActivity() {
                     overlayText.text = "أذان $matchedLabel"
                 }
                 val remSec = ((activeAdhanEpochMs + d1 * 1000L - nowMs) / 1000L).coerceAtLeast(0L)
-                overlaySubText.text = normalizeDigits("${remSec}s")
+                overlaySubText.text = formatMmSs(remSec)
             }
 
             PrayerPhase.ADHAN_DOUA -> {
@@ -958,12 +992,14 @@ class MainActivity : AppCompatActivity() {
                 overlayTitle.text = tr(getString(R.string.phase_adhan_doua_title), "دعاء بعد الأذان", "Supplication after Adhan")
                 overlayText.textSize = 28f
                 overlayText.text = "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ وَالصَّلَاةِ الْقَائِمَةِ آتِ مُحَمَّداً الْوَسِيلَةَ وَالْفَضِيلَةَ"
-                val iqamahMinStr = ((activeIqamahEpochMs - nowMs).coerceAtLeast(0L) / 60_000L).toString()
-                val remSecStr = (((activeAdhanEpochMs + (d1 + d2) * 1000L - nowMs) / 1000L).coerceAtLeast(0L)).toString()
+                val iqamahSec = ((activeIqamahEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
+                val iqamahClock = formatMmSs(iqamahSec)
+                val remSec = ((activeAdhanEpochMs + (d1 + d2) * 1000L - nowMs) / 1000L).coerceAtLeast(0L)
+                val remClock = formatMmSs(remSec)
                 overlaySubText.text = tr(
-                    "Iqamah dans ${normalizeDigits(iqamahMinStr)} min • ${normalizeDigits(remSecStr)}s",
-                    "الإقامة بعد ${normalizeDigits(iqamahMinStr)} د • ${normalizeDigits(remSecStr)}ث",
-                    "Iqamah in ${normalizeDigits(iqamahMinStr)}m • ${normalizeDigits(remSecStr)}s"
+                    "Iqamah dans $iqamahClock • $remClock",
+                    "الإقامة بعد $iqamahClock • $remClock",
+                    "Iqamah in $iqamahClock • $remClock"
                 )
             }
 
@@ -980,7 +1016,7 @@ class MainActivity : AppCompatActivity() {
                 overlayTitle.text = "${tr(getString(R.string.phase_iqamah_prefix), "إقامة", "IQAMAH")} — $matchedLabel"
                 val remSec = ((activeIqamahEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
                 overlayText.textSize = 110f
-                overlayText.text = normalizeDigits(String.format(Locale.US, "%02d:%02d", remSec / 60, remSec % 60))
+                overlayText.text = formatMmSs(remSec)
                 overlaySubText.text = tr(getString(R.string.phase_iqamah_ready), "استعدوا للصلاة", "Get ready for prayer")
             }
 
@@ -996,7 +1032,7 @@ class MainActivity : AppCompatActivity() {
                     overlayText.text = "إقامة الصلاة"
                 }
                 val remSec = ((activeIqamahEpochMs + d5Salat * 1000L - nowMs) / 1000L).coerceAtLeast(0L)
-                overlaySubText.text = normalizeDigits(String.format(Locale.US, "%02d:%02d", remSec / 60, remSec % 60))
+                overlaySubText.text = formatMmSs(remSec)
             }
 
             PrayerPhase.AFTER_SALAT_DOUAS -> {
