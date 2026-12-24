@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Accès au dossier Downloads public (pour l'APK téléchargé) -->
+    <external-path
+        name="external_downloads"
+        path="Download/" />
+    <external-path
+        name="external"
+        path="." />
+    <!-- Accès aux fichiers privés (backup JSON interne) -->
+    <files-path
+        name="files"
+        path="." />
+    <!-- Accès au cache (fallback APK si pas de permission) -->
+    <cache-path
+        name="cache"
+        path="." />
+</paths>
