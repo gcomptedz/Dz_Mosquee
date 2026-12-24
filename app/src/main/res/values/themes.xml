@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Thème par défaut référencé dans AndroidManifest.xml -->
+    <style name="Theme.DzMosquee" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:keepScreenOn">true</item>
+        <item name="colorPrimary">#E5B842</item>
+        <item name="colorPrimaryDark">#060B16</item>
+        <item name="colorAccent">#E5B842</item>
+    </style>
+
+    <!-- Variantes optionnelles si tu souhaites basculer de thème au niveau activité -->
+    <style name="Theme.DzMosquee.Sombre" parent="Theme.DzMosquee">
+        <item name="android:windowBackground">#060B16</item>
+        <item name="colorPrimary">#E5B842</item>
+        <item name="colorAccent">#E5B842</item>
+    </style>
+
+    <style name="Theme.DzMosquee.Blanc" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">#F8FAFC</item>
+        <item name="android:keepScreenOn">true</item>
+        <item name="colorPrimary">#0F766E</item>
+        <item name="colorPrimaryDark">#CBD5E1</item>
+        <item name="colorAccent">#0F766E</item>
+    </style>
+
+    <style name="Theme.DzMosquee.Emerald" parent="Theme.DzMosquee">
+        <item name="android:windowBackground">#071E18</item>
+        <item name="colorPrimary">#34D399</item>
+        <item name="colorPrimaryDark">#071E18</item>
+        <item name="colorAccent">#34D399</item>
+    </style>
+
+</resources>
