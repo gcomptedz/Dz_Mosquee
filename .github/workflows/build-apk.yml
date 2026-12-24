@@ -21,7 +21,24 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Gradle
+      - name: Install Gradle CLI (if missing)
+        run: |
+          if ! command -v gradle >/dev/null 2>&1; then
+            GRADLE_VERSION="8.7"
+            curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o /tmp/gradle.zip
+            unzip -q /tmp/gradle.zip -d /opt/gradle
+            ln -sf "/opt/gradle/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle
+          fi
+          gradle --version
+
+      - name: Ensure Gradle Wrapper exists
+        run: |
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.7 --distribution-type bin --no-daemon
+          fi
+          chmod +x gradlew
+
+      - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v3
 
       - name: Build :app:assembleDebug
@@ -32,3 +49,4 @@ jobs:
         with:
           name: Dz_Mosquee-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
