@@ -1,26 +1,71 @@
 {
   "schema_version": 1,
-  "version": "1.0.0",
-  "updated_at": "2026-12-01",
+  "version": "1.1.0",
+  "updated_at": "2026-12-24",
   "rotation_seconds": 25,
   "items": [
     {
       "id": "salawat-nabi",
       "category": "dhikr",
+      "context": "always",
       "ar": "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
       "transliteration": "Allahumma salli wa sallim 'ala nabiyyina Muhammad",
       "fr": "Ô Allah, prie et accorde le salut à notre Prophète Muhammad.",
-      "en": "O Allah, send prayers and peace upon our Prophet Muhammad.",
-      "source": "General"
+      "en": "O Allah, send prayers and peace upon our Prophet Muhammad."
     },
     {
       "id": "istighfar-short",
+      "category": "istighfar",
+      "context": "always",
+      "ar": "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ",
+      "transliteration": "Astaghfiru Allah al-'Azim wa atubu ilayh",
+      "fr": "J'implore le pardon d'Allah l'Immense et je me repens vers Lui.",
+      "en": "I seek the forgiveness of Allah, the Almighty, and repent to Him."
+    },
+    {
+      "id": "tasbih-tahmid-takbir",
       "category": "dhikr",
-      "ar": "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ",
-      "transliteration": "Astaghfiru Allah al-'Azim",
-      "fr": "Je demande pardon à Allah l'Immense.",
-      "en": "I seek the forgiveness of Allah, the Almighty.",
-      "source": "General"
+      "context": "always",
+      "ar": "سُبْحَانَ اللَّهِ وَالْحَمْدُ لِلَّهِ وَلَا إِلَهَ إِلَّا اللَّهُ وَاللَّهُ أَكْبَرُ",
+      "transliteration": "SubhanAllah, wal-hamdulillah, wa la ilaha illAllah, wallahu akbar",
+      "fr": "Gloire à Allah, louange à Allah, nul dieu qu'Allah et Allah est le Plus Grand.",
+      "en": "Glory be to Allah, praise be to Allah, there is no god but Allah, and Allah is the Greatest."
+    },
+    {
+      "id": "hasbunallah",
+      "category": "protection",
+      "context": "always",
+      "ar": "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ",
+      "transliteration": "Hasbunallahu wa ni'mal-wakil",
+      "fr": "Allah nous suffit et Il est le meilleur Garant.",
+      "en": "Allah is sufficient for us, and He is the best Disposer of affairs."
+    },
+    {
+      "id": "guidance-knowledge",
+      "category": "guidance",
+      "context": "always",
+      "ar": "رَبِّ زِدْنِي عِلْمًا وَنَافِعًا",
+      "transliteration": "Rabbi zidni 'ilman nafi'an",
+      "fr": "Seigneur, augmente ma science et rends-la utile.",
+      "en": "My Lord, increase me in beneficial knowledge."
+    },
+    {
+      "id": "friday-salawat",
+      "category": "friday",
+      "context": "friday",
+      "ar": "اللَّهُمَّ اجْعَلْهُ يَوْمَ خَيْرٍ وَبَرَكَةٍ وَسَكِينَةٍ",
+      "transliteration": "Allahumma aj'alhu yawma khayrin wa barakatin wa sakinah",
+      "fr": "Ô Allah, fais de ce jour un jour de bien, de bénédiction et de sérénité.",
+      "en": "O Allah, make this day one of goodness, blessing, and tranquility."
+    },
+    {
+      "id": "ramadan-mercy",
+      "category": "ramadan",
+      "context": "ramadan",
+      "ar": "اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنَّا",
+      "transliteration": "Allahumma innaka 'afuwwun tuhibbul-'afwa fa'fu 'anna",
+      "fr": "Ô Allah, Tu es Pardonneur et Tu aimes le pardon, alors pardonne-nous.",
+      "en": "O Allah, You are Forgiving and love forgiveness, so forgive us."
     }
   ]
 }
