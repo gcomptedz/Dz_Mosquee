@@ -8,11 +8,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.dz.mosquee"
-        minSdk = 21
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+    applicationId = "com.dz.mosquee"
+    minSdk = 21
+    targetSdk = 34
+    versionCode = 1
+    versionName = "1.0.0"
     }
 
     buildTypes {
