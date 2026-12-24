@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "version": "1.0.0",
+  "updated_at": "2026-12-01",
+  "rotation_seconds": 25,
+  "items": [
+    {
+      "id": "salawat-nabi",
+      "category": "dhikr",
+      "ar": "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
+      "transliteration": "Allahumma salli wa sallim 'ala nabiyyina Muhammad",
+      "fr": "Ô Allah, prie et accorde le salut à notre Prophète Muhammad.",
+      "en": "O Allah, send prayers and peace upon our Prophet Muhammad.",
+      "source": "General"
+    },
+    {
+      "id": "istighfar-short",
+      "category": "dhikr",
+      "ar": "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ",
+      "transliteration": "Astaghfiru Allah al-'Azim",
+      "fr": "Je demande pardon à Allah l'Immense.",
+      "en": "I seek the forgiveness of Allah, the Almighty.",
+      "source": "General"
+    }
+  ]
+}
