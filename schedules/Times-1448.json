@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "country": "DZ",
+  "timezone": "Africa/Algiers",
+  "hijri_year": 1448,
+  "source": "Calendrier officiel — référence nationale Algérie",
+  "updated_at": "2026-12-24",
+  "reference_city": "alger",
+  "iqamah_offsets_minutes": {
+    "fajr": 20,
+    "dohr": 10,
+    "asr": 10,
+    "maghrib": 5,
+    "icha": 10
+  },
+  "wilaya_offsets_minutes": {
+    "alger": { "fajr": 0, "chourouq": 0, "dohr": 0, "asr": 0, "maghrib": 0, "icha": 0 },
+    "blida": { "fajr": 2, "chourouq": 2, "dohr": 2, "asr": 2, "maghrib": 2, "icha": 2 },
+    "oran": { "fajr": 14, "chourouq": 14, "dohr": 14, "asr": 14, "maghrib": 14, "icha": 14 },
+    "constantine": { "fajr": -14, "chourouq": -14, "dohr": -14, "asr": -14, "maghrib": -14, "icha": -14 }
+  },
+  "days": [
+    {
+      "date": "2026-12-24",
+      "hijri_label_ar": "14 جمادى الآخرة 1448 هـ",
+      "hijri_label_fr": "14 Joumada al-Akhira 1448 H",
+      "hijri_label_en": "14 Jumada al-Thani 1448 AH",
+      "base_times": {
+        "fajr": "06:16",
+        "chourouq": "07:46",
+        "dohr": "12:49",
+        "asr": "15:22",
+        "maghrib": "17:50",
+        "icha": "19:12"
+      }
+    }
+  ]
+}
