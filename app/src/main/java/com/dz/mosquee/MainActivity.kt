@@ -697,27 +697,13 @@ class MainActivity : AppCompatActivity() {
             val end6 = end5 + d6Total * 1000L
 
             when {
-                nowMs in adhanMs until end1 -> {
-                    matchedPhase = PrayerPhase.ADHAN_LOGO
-                }
-                nowMs in end1 until end2 -> {
-                    matchedPhase = PrayerPhase.ADHAN_DOUA
-                }
-                nowMs in end2 until end3 -> {
-                    matchedPhase = PrayerPhase.PHONE_REMINDER
-                }
-                nowMs in start4 until iqamahMs -> {
-                    matchedPhase = PrayerPhase.IQAMAH_COUNTDOWN
-                }
-                nowMs in iqamahMs until end5 -> {
-                    matchedPhase = PrayerPhase.SALAT_LOGO
-                }
-                nowMs in end5 until end6 -> {
-                    matchedPhase = PrayerPhase.AFTER_SALAT_DOUAS
-                }
-                nowMs >= end6 && nowMs < end6 + 10_000L -> {
-                    lastCompletedCycleKey = cycleId
-                }
+                nowMs in adhanMs until end1 -> matchedPhase = PrayerPhase.ADHAN_LOGO
+                nowMs in end1 until end2 -> matchedPhase = PrayerPhase.ADHAN_DOUA
+                nowMs in end2 until end3 -> matchedPhase = PrayerPhase.PHONE_REMINDER
+                nowMs in start4 until iqamahMs -> matchedPhase = PrayerPhase.IQAMAH_COUNTDOWN
+                nowMs in iqamahMs until end5 -> matchedPhase = PrayerPhase.SALAT_LOGO
+                nowMs in end5 until end6 -> matchedPhase = PrayerPhase.AFTER_SALAT_DOUAS
+                nowMs >= end6 && nowMs < end6 + 10_000L -> lastCompletedCycleKey = cycleId
             }
 
             if (matchedPhase != PrayerPhase.NONE) {
@@ -773,11 +759,12 @@ class MainActivity : AppCompatActivity() {
                 overlayTitle.text = tr("Doua de fin d'Adhan", "دعاء بعد الأذان", "Supplication after Adhan")
                 overlayText.textSize = 28f
                 overlayText.text = "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ وَالصَّلَاةِ الْقَائِمَةِ آتِ مُحَمَّداً الْوَسِيلَةَ وَالْفَضِيلَةَ"
-                val remSec = ((activeAdhanEpochMs + (d1 + d2) * 1000L - nowMs) / 1000L).coerceAtLeast(0L)
+                val iqamahMinStr = ((activeIqamahEpochMs - nowMs).coerceAtLeast(0L) / 60_000L).toString()
+                val remSecStr = (((activeAdhanEpochMs + (d1 + d2) * 1000L - nowMs) / 1000L).coerceAtLeast(0L)).toString()
                 overlaySubText.text = tr(
-                    "Iqamah dans ${normalizeDigits((activeIqamahEpochMs - nowMs).coerceAtLeast(0L).div(60_000L))} min • ${normalizeDigits(remSec.toString())}s",
-                    "الإقامة بعد ${normalizeDigits((activeIqamahEpochMs - nowMs).coerceAtLeast(0L).div(60_000L))} د • ${normalizeDigits(remSec.toString())}ث",
-                    "Iqamah in ${normalizeDigits((activeIqamahEpochMs - nowMs).coerceAtLeast(0L).div(60_000L))}m • ${normalizeDigits(remSec.toString())}s"
+                    "Iqamah dans ${normalizeDigits(iqamahMinStr)} min • ${normalizeDigits(remSecStr)}s",
+                    "الإقامة بعد ${normalizeDigits(iqamahMinStr)} د • ${normalizeDigits(remSecStr)}ث",
+                    "Iqamah in ${normalizeDigits(iqamahMinStr)}m • ${normalizeDigits(remSecStr)}s"
                 )
             }
 
@@ -1310,12 +1297,15 @@ class MainActivity : AppCompatActivity() {
                     .putString("theme", selectedTheme)
                     .putString("display_mode", selectedMode)
                 for ((k, et) in iqamahEdits) {
-                    val v = normalizeDigits(et.text.toString()).trim().toIntOrNull()?.coerceIn(0, 90) ?: (iqamahDefaults[k] ?: 10)
-                    editor.putInt("iqamah_$k", v)
+                    val defVal: Int = iqamahDefaults[k] ?: 10
+                    val parsed: Int = normalizeDigits(et.text.toString()).trim().toIntOrNull() ?: defVal
+                    val clamped: Int = parsed.coerceIn(0, 90)
+                    editor.putInt("iqamah_$k", clamped)
                 }
-                for ((k, def) in phaseDefs.map { Triple(it.first, it.second, it.third) }) {
-                    val v = normalizeDigits(phaseEdits[k]?.text?.toString().orEmpty()).trim().toIntOrNull()?.coerceIn(5, 3600) ?: def
-                    editor.putInt("phase_$k", v)
+                for ((k, _, def) in phaseDefs) {
+                    val parsed: Int = normalizeDigits(phaseEdits[k]?.text?.toString().orEmpty()).trim().toIntOrNull() ?: def
+                    val clamped: Int = parsed.coerceIn(5, 3600)
+                    editor.putInt("phase_$k", clamped)
                 }
                 editor.apply()
                 lastCompletedCycleKey = ""
