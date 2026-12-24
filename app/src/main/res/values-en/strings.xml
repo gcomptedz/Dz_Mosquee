@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Identity -->
+    <string name="app_name">Dz Mosquee</string>
+    <string name="default_mosque_name">Mosque</string>
+
+    <!-- Prayers -->
+    <string name="prayer_fajr">FAJR</string>
+    <string name="prayer_chourouq">SUNRISE</string>
+    <string name="prayer_dohr">DHUHR</string>
+    <string name="prayer_asr">ASR</string>
+    <string name="prayer_maghrib">MAGHRIB</string>
+    <string name="prayer_icha">ISHA</string>
+    <string name="next_prayer_tomorrow">Next prayer: Fajr tomorrow</string>
+    <string name="hijri_fallback">Algeria — 1448 AH</string>
+
+    <!-- Status & alerts -->
+    <string name="status_online">Online</string>
+    <string name="status_offline">Offline</string>
+    <string name="clock_regression_alert">CLOCK ALERT: earlier system date detected (fallback mode)</string>
+    <string name="missing_schedule_date">No schedule found for this date in Times-1448.json</string>
+
+    <!-- Modes & themes -->
+    <string name="mode_cards">Cards</string>
+    <string name="mode_tv">Mosque TV</string>
+    <string name="mode_table">Table</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">White</string>
+    <string name="theme_emerald">Emerald</string>
+
+    <!-- Settings -->
+    <string name="settings_button">⚙ Settings</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_save">Save</string>
+    <string name="settings_close">Close</string>
+    <string name="settings_mosque_name">Mosque name:</string>
+    <string name="settings_wilaya_25">City / Wilaya (25 cities):</string>
+    <string name="settings_background_black">Background (default: Black):</string>
+    <string name="settings_hijri_size">Hijri font size (sp):</string>
+    <string name="settings_manual_clock">Manual date/time (min today)</string>
+    <string name="settings_pick_datetime">Pick manual date/time</string>
+    <string name="settings_min_date_today">Min date: today</string>
+    <string name="settings_iqamah_minutes">Iqamah minutes:</string>
+    <string name="settings_phase_durations">Phase durations (seconds):</string>
+
+    <!-- Downloads & backup -->
+    <string name="download_in_progress">Downloading...</string>
+    <string name="download_schedules">Download Times-1448.json</string>
+    <string name="download_douas_all">Download Douas + After Salat</string>
+    <string name="download_logos_bg">Download Logos + Backgrounds</string>
+    <string name="schedules_updated">Schedules updated.</string>
+    <string name="douas_updated">Douas updated.</string>
+    <string name="after_salat_updated">After Salat updated.</string>
+    <string name="backup_save_json">Save backup JSON</string>
+    <string name="check_apk_update">Check APK update</string>
+    <string name="checking_update">Checking...</string>
+    <string name="update_title">Update</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
+
+    <!-- Prayer cycle (7 stages) -->
+    <string name="phase_adhan_doua_title">Supplication after Adhan</string>
+    <string name="phase_phone_reminder_title">IMPORTANT REMINDER</string>
+    <string name="phase_phone_reminder_body">Please turn off or silence your phone</string>
+    <string name="phase_iqamah_prefix">IQAMAH</string>
+    <string name="phase_iqamah_ready">Get ready for prayer</string>
+    <string name="phase_salat_prefix">PRAYER IN PROGRESS</string>
+    <string name="phase_after_salat_title">After Prayer</string>
+
+    <!-- Startup fallback -->
+    <string name="startup_error_prefix">Startup error:</string>
+</resources>
