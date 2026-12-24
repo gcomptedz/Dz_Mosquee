@@ -41,6 +41,15 @@ jobs:
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v3
 
+      - name: Bump versionCode and versionName
+        run: |
+          RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+          VERSION_CODE=$((100 + RUN_NUM))
+          VERSION_NAME="1.0.${RUN_NUM}"
+          sed -i "s/versionCode = [0-9]*/versionCode = ${VERSION_CODE}/" app/build.gradle.kts
+          sed -i "s/versionName = \"[^\"]*\"/versionName = \"${VERSION_NAME}\"/" app/build.gradle.kts
+          grep -E "versionCode|versionName" app/build.gradle.kts
+
       - name: Build :app:assembleDebug
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
