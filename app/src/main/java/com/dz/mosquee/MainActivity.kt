@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -31,8 +30,6 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
-import java.time.chrono.HijrahChronology
-import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -71,38 +68,52 @@ class MainActivity : AppCompatActivity() {
 
     private val tickRunnable = object : Runnable {
         override fun run() {
-            updateClockAndPrayers()
+            try {
+                updateClockAndPrayers()
+            } catch (_: Exception) {
+            }
             handler.postDelayed(this, 1000L)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        prefs = getSharedPreferences("mosquee_settings", Context.MODE_PRIVATE)
+        try {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            prefs = getSharedPreferences("mosquee_settings", Context.MODE_PRIVATE)
 
-        loadLocalSchedules()
-        loadLocalDouas()
-        buildUi()
-        applyLanguageDirection()
-        applyTheme()
-        updateNetworkIndicator()
+            loadLocalSchedules()
+            loadLocalDouas()
+            buildUi()
+            applyLanguageDirection()
+            applyTheme()
+            updateNetworkIndicator()
 
-        lastMinuteRendered = ""
-        updateClockAndPrayers()
-        handler.post(tickRunnable)
+            lastMinuteRendered = ""
+            updateClockAndPrayers()
+            handler.post(tickRunnable)
 
-        val firstInstallDone = prefs.getBoolean("initial_fetch_done", false)
-        if (!firstInstallDone && (!downloadedScheduleFile().exists() || !downloadedDouasFile().exists())) {
-            prefs.edit().putBoolean("initial_fetch_done", true).apply()
-            downloadSchedulesFromGitHub(silentIfOffline = true)
-            downloadDouasFromGitHub(silentIfOffline = true)
+            val firstInstallDone = prefs.getBoolean("initial_fetch_done", false)
+            if (!firstInstallDone && (!downloadedScheduleFile().exists() || !downloadedDouasFile().exists())) {
+                prefs.edit().putBoolean("initial_fetch_done", true).apply()
+                downloadSchedulesFromGitHub(silentIfOffline = true)
+                downloadDouasFromGitHub(silentIfOffline = true)
+            }
+        } catch (e: Exception) {
+            val tv = TextView(this).apply {
+                setPadding(32, 32, 32, 32)
+                text = "Erreur démarrage : ${e.javaClass.simpleName} - ${e.message ?: ""}"
+            }
+            setContentView(tv)
         }
     }
 
     override fun onResume() {
         super.onResume()
-        updateNetworkIndicator()
+        try {
+            updateNetworkIndicator()
+        } catch (_: Exception) {
+        }
         handler.removeCallbacks(tickRunnable)
         handler.post(tickRunnable)
     }
@@ -118,9 +129,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun langCode(): String = prefs.getString("lang", "ar") ?: "ar"
-
     private fun isArabic(): Boolean = langCode() == "ar"
-
     private fun tr(fr: String, ar: String, en: String): String = when (langCode()) {
         "ar" -> ar
         "en" -> en
@@ -183,17 +192,33 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentVersionName(): String {
         return try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0)
+            }
+            info.versionName ?: "1.0.0"
         } catch (_: Exception) {
             "1.0.0"
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun isNetworkConnected(): Boolean {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val net = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(net) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val net = cm.activeNetwork ?: return false
+                val caps = cm.getNetworkCapabilities(net) ?: return false
+                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } else {
+                val info = cm.activeNetworkInfo
+                info != null && info.isConnected
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun updateNetworkIndicator() {
@@ -210,8 +235,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyLanguageDirection() {
-        val dir = if (isArabic()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        mainBg.layoutDirection = dir
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            mainBg.layoutDirection = if (isArabic()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        }
         mosqueText.gravity = if (isArabic()) Gravity.START else Gravity.END
         settingsBtn.text = tr("⚙ Settings", "⚙ الإعدادات", "⚙ Settings")
         updateNetworkIndicator()
@@ -387,7 +413,8 @@ class MainActivity : AppCompatActivity() {
             setStroke(2, c["border"]!!)
         }
         statusText.setTextColor(c["text"]!!)
-        val city = (prefs.getString("wilaya", "alger") ?: "alger").replaceFirstChar { it.uppercase() }
+        val city = (prefs.getString("wilaya", "alger") ?: "alger")
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
         val modeLabel = modeDisplayLabel(prefs.getString("display_mode", "Cartes") ?: "Cartes")
         versionBadge.text = "$city • $modeLabel • v${currentVersionName()}"
         versionBadge.setTextColor(c["muted"]!!)
@@ -429,27 +456,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun formatHijriFallback(now: Date): String {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            return try {
-                val instant = now.toInstant().atZone(tz.toZoneId())
-                val hijrahDate = HijrahChronology.INSTANCE.date(instant.toLocalDate())
-                val locale = when (langCode()) {
-                    "ar" -> Locale("ar")
-                    "en" -> Locale.ENGLISH
-                    else -> Locale.FRENCH
-                }
-                val fmt = DateTimeFormatter.ofPattern("d MMMM yyyy", locale)
-                val suffix = when (langCode()) {
-                    "ar" -> " هـ"
-                    "en" -> " AH"
-                    else -> " H"
-                }
-                hijrahDate.format(fmt) + suffix
-            } catch (_: Exception) {
-                tr("Algérie — 1448H", "الجزائر — 1448 هـ", "Algeria — 1448 AH")
-            }
-        }
+    private fun formatHijriFallback(): String {
         return tr("Algérie — 1448H", "الجزائر — 1448 هـ", "Algeria — 1448 AH")
     }
 
@@ -506,8 +513,8 @@ class MainActivity : AppCompatActivity() {
         var matchedDay: JSONObject? = null
         if (days != null) {
             for (i in 0 until days.length()) {
-                val item = days.getJSONObject(i)
-                if (item.optString("date") == isoDate) {
+                val item = days.optJSONObject(i)
+                if (item != null && item.optString("date") == isoDate) {
                     matchedDay = item
                     break
                 }
@@ -519,7 +526,9 @@ class MainActivity : AppCompatActivity() {
             "en" -> matchedDay?.optString("hijri_label_en", "").orEmpty()
             else -> matchedDay?.optString("hijri_label_fr", "").orEmpty()
         }
-        hijriText.text = jsonHijri.ifEmpty { formatHijriFallback(now) }
+        hijriText.text = jsonHijri.ifEmpty {
+            matchedDay?.optString("hijri", "").orEmpty().ifEmpty { formatHijriFallback() }
+        }
 
         val wilaya = (prefs.getString("wilaya", "alger") ?: "alger").lowercase(Locale.US)
         val offsetObj = rootJson?.optJSONObject("wilaya_offsets_minutes")?.optJSONObject(wilaya)
@@ -761,7 +770,9 @@ class MainActivity : AppCompatActivity() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(40, 20, 40, 16)
-            layoutDirection = if (isArabic()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+                layoutDirection = if (isArabic()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            }
         }
 
         layout.addView(TextView(this).apply {
@@ -839,7 +850,6 @@ class MainActivity : AppCompatActivity() {
         }
         layout.addView(modeBtn)
 
-        // Minutes avant Iqamah (Fajr, Dohr, Asr, Maghrib, Isha)
         layout.addView(TextView(this).apply {
             text = tr("Minutes avant Iqamah :", "دقائق الإقامة بعد الأذان:", "Minutes before Iqamah:")
             setTypeface(typeface, Typeface.BOLD)
