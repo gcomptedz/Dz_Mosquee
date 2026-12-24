@@ -92,6 +92,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var overlayImage: ImageView
     private lateinit var overlayText: TextView
     private lateinit var overlaySubText: TextView
+    private lateinit var overlayPrayerBar: LinearLayout
 
     private lateinit var clockText: TextView
     private lateinit var secondsText: TextView
@@ -554,6 +555,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
             mainBg.layoutDirection = if (isArabic()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             overlayContainer.layoutDirection = if (isArabic()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            overlayPrayerBar.layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
         mosqueText.gravity = if (isArabic()) Gravity.START else Gravity.END
         settingsBtn.text = tr(
@@ -723,10 +725,11 @@ class MainActivity : AppCompatActivity() {
             addView(mainBg)
         })
 
+        // Overlay 100 % opaque pour masquer l'écran principal pendant le cycle de prière
         overlayContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(48, 36, 48, 36)
+            setPadding(40, 28, 40, 24)
             visibility = View.GONE
             alpha = 0f
             isClickable = true
@@ -737,33 +740,49 @@ class MainActivity : AppCompatActivity() {
             )
         }
         overlayTitle = TextView(this).apply {
-            textSize = 32f
+            textSize = 30f
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 18)
+            setPadding(0, 0, 0, 14)
         }
         overlayImage = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(520, 320).apply {
-                setMargins(0, 8, 0, 18)
+            layoutParams = LinearLayout.LayoutParams(420, 220).apply {
+                setMargins(0, 4, 0, 12)
             }
             visibility = View.GONE
         }
         overlayText = TextView(this).apply {
-            textSize = 34f
+            textSize = 96f
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(16, 12, 16, 12)
+            setPadding(16, 8, 16, 8)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            ).apply { gravity = Gravity.CENTER }
         }
         overlaySubText = TextView(this).apply {
-            textSize = 20f
+            textSize = 24f
+            setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(16, 8, 16, 0)
+            setPadding(16, 4, 16, 16)
+        }
+        overlayPrayerBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 8, 0, 0) }
         }
         overlayContainer.addView(overlayTitle)
         overlayContainer.addView(overlayImage)
         overlayContainer.addView(overlayText)
         overlayContainer.addView(overlaySubText)
+        overlayContainer.addView(overlayPrayerBar)
 
         rootFrame.addView(overlayContainer)
         setContentView(rootFrame)
@@ -802,7 +821,7 @@ class MainActivity : AppCompatActivity() {
         val c = themeColors()
         val hasBg = !(prefs.getString("bg_file", "") ?: "").isBlank() && prefs.getString("bg_file", "") != "none"
         mainBg.setBackgroundColor(if (hasBg) Color.parseColor("#88000000") else c["bg"]!!)
-        overlayContainer.setBackgroundColor(c["bg"]!!)
+        overlayContainer.setBackgroundColor(Color.parseColor("#050B18"))
         hijriText.setTextColor(c["accent"]!!)
         hijriText.textSize = prefs.getInt("hijri_text_size_sp", 16).toFloat()
         dateText.setTextColor(Color.WHITE)
@@ -817,9 +836,9 @@ class MainActivity : AppCompatActivity() {
             setStroke(2, c["border"]!!)
         }
         statusText.setTextColor(c["text"]!!)
-        overlayTitle.setTextColor(c["accent"]!!)
-        overlayText.setTextColor(c["text"]!!)
-        overlaySubText.setTextColor(c["muted"]!!)
+        overlayTitle.setTextColor(Color.WHITE)
+        overlayText.setTextColor(Color.WHITE)
+        overlaySubText.setTextColor(Color.parseColor("#CBD5E1"))
 
         val city = (prefs.getString("wilaya", "alger") ?: "alger")
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
@@ -920,7 +939,46 @@ class MainActivity : AppCompatActivity() {
         mainBg.visibility = View.VISIBLE
     }
 
-    private fun updatePrayerOverlay(nowMs: Long, prayers: List<Triple<String, String, String>>, defaultsIqamah: Map<String, Int>) {
+    private fun renderOverlayPrayerBar(prayers: List<Triple<String, String, String>>, activeKey: String) {
+        val fiveKeys = listOf("fajr", "dohr", "asr", "maghrib", "icha")
+        val fivePrayers = fiveKeys.mapNotNull { key -> prayers.firstOrNull { it.first == key } }.reversed()
+
+        overlayPrayerBar.removeAllViews()
+        overlayPrayerBar.visibility = View.VISIBLE
+
+        for (p in fivePrayers) {
+            val isActive = p.first == activeKey
+            val pill = TextView(this).apply {
+                text = normalizeDigits(p.third)
+                textSize = 24f
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(18, 10, 18, 10)
+                if (isActive) {
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#2563EB"))
+                        cornerRadius = 18f
+                    }
+                } else {
+                    background = null
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                ).apply { setMargins(8, 0, 8, 0) }
+            }
+            overlayPrayerBar.addView(pill)
+        }
+    }
+
+    private fun updatePrayerOverlay(
+        nowMs: Long,
+        currentHhmm: String,
+        prayers: List<Triple<String, String, String>>,
+        defaultsIqamah: Map<String, Int>
+    ) {
         val adhanKeys = listOf("fajr", "dohr", "asr", "maghrib", "icha")
         val d1 = phaseDurationSec("adhan_logo", 90)
         val d2 = phaseDurationSec("adhan_doua", 120)
@@ -986,40 +1044,29 @@ class MainActivity : AppCompatActivity() {
         activeAdhanEpochMs = matchedAdhanMs
         activeIqamahEpochMs = matchedIqamahMs
 
-        val c = themeColors()
-        overlayContainer.setBackgroundColor(c["bg"]!!)
+        overlayContainer.setBackgroundColor(Color.parseColor("#050B18"))
         showOverlayWithFade()
 
-        val logoIndex = when (matchedKey) {
-            "fajr" -> 1
-            "dohr" -> 2
-            "asr" -> 3
-            "maghrib" -> 4
-            else -> 5
-        }
-
         when (matchedPhase) {
+            // Écran Adhan inspiré de la photo : أذان العشاء / الأذان / 11:00 / barre des 5 horaires
             PrayerPhase.ADHAN_LOGO -> {
+                overlayImage.visibility = View.GONE
+                overlayTitle.text = tr("Adhan $matchedLabel", "أذان $matchedLabel", "Adhan $matchedLabel")
+                overlayText.textSize = 116f
+                overlayText.text = tr("Adhan", "الأذان", "Adhan")
                 overlaySubText.visibility = View.VISIBLE
-                overlayTitle.text = tr("أذان $matchedLabel", "أذان $matchedLabel", "Adhan $matchedLabel")
-                val bmp = loadLogoBitmap("adhanlogo$logoIndex.png")
-                if (bmp != null) {
-                    overlayImage.visibility = View.VISIBLE
-                    overlayImage.setImageBitmap(bmp)
-                    overlayText.text = ""
-                } else {
-                    overlayImage.visibility = View.GONE
-                    overlayText.text = "أذان $matchedLabel"
-                }
-                val remSec = ((activeAdhanEpochMs + d1 * 1000L - nowMs) / 1000L).coerceAtLeast(0L)
-                overlaySubText.text = formatMmSs(remSec)
+                overlaySubText.textSize = 26f
+                overlaySubText.text = normalizeDigits(currentHhmm)
+                renderOverlayPrayerBar(prayers, matchedKey)
             }
 
             PrayerPhase.ADHAN_DOUA -> {
                 overlayImage.visibility = View.GONE
+                overlayPrayerBar.visibility = View.GONE
                 overlaySubText.visibility = View.VISIBLE
+                overlaySubText.textSize = 24f
                 overlayTitle.text = tr(getString(R.string.phase_adhan_doua_title), "دعاء بعد الأذان", "Supplication after Adhan")
-                overlayText.textSize = 28f
+                overlayText.textSize = 30f
                 overlayText.text = "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ وَالصَّلَاةِ الْقَائِمَةِ آتِ مُحَمَّداً الْوَسِيلَةَ وَالْفَضِيلَةَ"
                 val iqamahSec = ((activeIqamahEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
                 val iqamahClock = formatMmSs(iqamahSec)
@@ -1032,25 +1079,34 @@ class MainActivity : AppCompatActivity() {
 
             PrayerPhase.PHONE_REMINDER -> {
                 overlayImage.visibility = View.GONE
+                overlayPrayerBar.visibility = View.GONE
                 overlayTitle.text = tr(getString(R.string.phase_phone_reminder_title), "تنبيه مهم", "IMPORTANT REMINDER")
-                overlayText.textSize = 32f
+                overlayText.textSize = 34f
                 overlayText.text = tr(getString(R.string.phase_phone_reminder_body), "يرجى إغلاق الهاتف أو وضعه على الصامت", "Please turn off or silence your phone")
                 overlaySubText.text = ""
                 overlaySubText.visibility = View.GONE
             }
 
+            // Écran compte à rebours Iqamah inspiré de la photo : إقامة صلاة ... بعد : / 07:22 / barre des 5 horaires
             PrayerPhase.IQAMAH_COUNTDOWN -> {
                 overlayImage.visibility = View.GONE
-                overlaySubText.visibility = View.VISIBLE
-                overlayTitle.text = "${tr(getString(R.string.phase_iqamah_prefix), "إقامة", "IQAMAH")} — $matchedLabel"
+                overlayTitle.text = tr(
+                    "Iqamah $matchedLabel dans :",
+                    "إقامة صلاة $matchedLabel بعد :",
+                    "$matchedLabel Iqamah in :"
+                )
                 val remSec = ((activeIqamahEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
-                overlayText.textSize = 110f
+                overlayText.textSize = 136f
                 overlayText.text = formatMmSs(remSec)
-                overlaySubText.text = tr(getString(R.string.phase_iqamah_ready), "استعدوا للصلاة", "Get ready for prayer")
+                overlaySubText.text = ""
+                overlaySubText.visibility = View.GONE
+                renderOverlayPrayerBar(prayers, matchedKey)
             }
 
             PrayerPhase.SALAT_LOGO -> {
+                overlayPrayerBar.visibility = View.GONE
                 overlaySubText.visibility = View.VISIBLE
+                overlaySubText.textSize = 26f
                 overlayTitle.text = "${tr(getString(R.string.phase_salat_prefix), "الصلاة الآن", "PRAYER IN PROGRESS")} — $matchedLabel"
                 val bmp = loadLogoBitmap("salatlogo1.png")
                 if (bmp != null) {
@@ -1059,6 +1115,7 @@ class MainActivity : AppCompatActivity() {
                     overlayText.text = ""
                 } else {
                     overlayImage.visibility = View.GONE
+                    overlayText.textSize = 64f
                     overlayText.text = "إقامة الصلاة"
                 }
                 val remSec = ((activeIqamahEpochMs + d5Salat * 1000L - nowMs) / 1000L).coerceAtLeast(0L)
@@ -1067,7 +1124,9 @@ class MainActivity : AppCompatActivity() {
 
             PrayerPhase.AFTER_SALAT_DOUAS -> {
                 overlayImage.visibility = View.GONE
+                overlayPrayerBar.visibility = View.GONE
                 overlaySubText.visibility = View.VISIBLE
+                overlaySubText.textSize = 22f
                 val elapsedAfterMs = (nowMs - (activeIqamahEpochMs + d5Salat * 1000L)).coerceAtLeast(0L)
                 val idx = if (afterCount > 0) ((elapsedAfterMs / (d6PerDoua * 1000L)).toInt() % afterCount) else 0
                 val item = arrAfter?.optJSONObject(idx)
@@ -1083,7 +1142,7 @@ class MainActivity : AppCompatActivity() {
                     else -> item?.optString("fr", "").orEmpty()
                 }
                 overlayTitle.text = title
-                overlayText.textSize = 30f
+                overlayText.textSize = 32f
                 overlayText.text = ar
                 overlaySubText.text = if (sub.isNotEmpty()) "$sub  •  ${normalizeDigits("${idx + 1}/$afterCount")}" else normalizeDigits("${idx + 1}/$afterCount")
             }
@@ -1188,7 +1247,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         val defaultsIqamah = mapOf("fajr" to 20, "dohr" to 10, "asr" to 10, "maghrib" to 5, "icha" to 10)
-        updatePrayerOverlay(effectiveMs, prayers, defaultsIqamah)
+        updatePrayerOverlay(effectiveMs, hhmm, prayers, defaultsIqamah)
 
         if (hhmm == lastMinuteRendered && displayHost.childCount > 0) return
         lastMinuteRendered = hhmm
