@@ -10,7 +10,8 @@
 
     <application
         android:label="Mosquée Blida"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCompat.NoActionBar">
 
         <activity
             android:name=".MainActivity"
