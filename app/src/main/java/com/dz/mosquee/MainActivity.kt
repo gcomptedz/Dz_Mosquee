@@ -225,9 +225,7 @@ class MainActivity : AppCompatActivity() {
     private fun ensureStoragePermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Android 11+ : MANAGE_EXTERNAL_STORAGE pour écrire dans Downloads
-            if (!Environment.isExternalStorageManager()) {
-                // On ne force pas immédiatement au démarrage, mais on le proposera au moment du téléchargement
-            }
+            // On ne force pas au démarrage, proposé au moment du téléchargement
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val granted = ContextCompat.checkSelfPermission(
                 this, Manifest.permission.WRITE_EXTERNAL_STORAGE
@@ -243,7 +241,6 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
-        // Android < 6 : permission accordée à l'installation, rien à faire
     }
 
     private fun requestManageStoragePermission() {
@@ -283,6 +280,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.LENGTH_LONG
                 ).show()
             }
+            maybeResumePendingApkDownload()
         }
     }
 
@@ -302,6 +300,7 @@ class MainActivity : AppCompatActivity() {
                     ).show()
                 }
             }
+            maybeResumePendingApkDownload()
         }
     }
 
@@ -317,12 +316,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Retourne le dossier où télécharger les APK.
-     * - Android 11+ avec MANAGE_EXTERNAL_STORAGE : Downloads/Dz_Mosquee
-     * - Android ≤ 10 avec WRITE_EXTERNAL_STORAGE : Downloads/Dz_Mosquee
-     * - Sinon : cacheDir/updates (fallback)
-     */
     private fun updatesDir(): File {
         return if (canWriteToDownloads()) {
             @Suppress("DEPRECATION")
@@ -838,7 +831,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 21f
             gravity = Gravity.CENTER_HORIZONTAL
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 0, 0, 14)
+            setPadding(24, 10, 24, 10)
         }
         mainBg.addView(nextPrayerText)
 
@@ -981,6 +974,14 @@ class MainActivity : AppCompatActivity() {
                 "card" to Color.parseColor("#11332A"),
                 "border" to Color.parseColor("#1F5A4B")
             )
+            "Miqaty" -> mapOf(
+                "bg" to Color.parseColor("#0B1220"),
+                "accent" to Color.parseColor("#F0C24B"),
+                "text" to Color.parseColor("#F5F7FA"),
+                "muted" to Color.parseColor("#8A93A6"),
+                "card" to Color.parseColor("#141C2E"),
+                "border" to Color.parseColor("#1E2A44")
+            )
             else -> mapOf(
                 "bg" to Color.parseColor("#060B16"),
                 "accent" to Color.parseColor("#E5B842"),
@@ -1004,6 +1005,11 @@ class MainActivity : AppCompatActivity() {
         clockText.setTextColor(c["text"]!!)
         secondsText.setTextColor(c["accent"]!!)
         nextPrayerText.setTextColor(c["text"]!!)
+        nextPrayerText.background = GradientDrawable().apply {
+            setColor(c["card"]!!)
+            cornerRadius = 28f
+            setStroke(2, c["border"]!!)
+        }
         bannerText.setTextColor(c["accent"]!!)
         bannerText.background = GradientDrawable().apply {
             setColor(c["card"]!!)
@@ -1031,6 +1037,7 @@ class MainActivity : AppCompatActivity() {
     private fun themeDisplayLabel(theme: String): String = when (theme) {
         "Blanc" -> tr(getString(R.string.theme_light), "أبيض", "White")
         "Emerald" -> tr(getString(R.string.theme_emerald), "زمردي", "Emerald")
+        "Miqaty" -> tr("Miqaty", "ميقاتي", "Miqaty")
         else -> tr(getString(R.string.theme_dark), "داكن", "Dark")
     }
 
@@ -1640,9 +1647,14 @@ class MainActivity : AppCompatActivity() {
                     val key = prayers[i].first
                     val isNext = i == nextIdx
                     val bg = GradientDrawable().apply {
-                        setColor(c["card"]!!)
-                        cornerRadius = 18f
-                        setStroke(if (isNext) 4 else 2, if (isNext) c["accent"]!! else c["border"]!!)
+                        if (isNext) {
+                            setColor(c["accent"]!!)
+                            cornerRadius = 18f
+                        } else {
+                            setColor(c["card"]!!)
+                            cornerRadius = 18f
+                            setStroke(2, c["border"]!!)
+                        }
                     }
                     val card = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -1659,14 +1671,14 @@ class MainActivity : AppCompatActivity() {
                         textSize = 15f
                         gravity = Gravity.CENTER
                         setTypeface(typeface, Typeface.BOLD)
-                        setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
+                        setTextColor(if (isNext) Color.BLACK else c["muted"]!!)
                     })
                     card.addView(TextView(this).apply {
                         text = normalizeDigits(prayers[i].third)
                         textSize = 24f
                         gravity = Gravity.CENTER
                         setTypeface(typeface, Typeface.BOLD)
-                        setTextColor(if (isNext) c["accent"]!! else c["text"]!!)
+                        setTextColor(if (isNext) Color.BLACK else c["text"]!!)
                         setPadding(0, 6, 0, 0)
                     })
                     val iqBadge = formatIqamahBadge(key, defaultsIqamah)
@@ -1675,7 +1687,7 @@ class MainActivity : AppCompatActivity() {
                             text = iqBadge
                             textSize = 11f
                             gravity = Gravity.CENTER
-                            setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
+                            setTextColor(if (isNext) Color.BLACK else c["muted"]!!)
                             setPadding(0, 3, 0, 0)
                         })
                     } else {
@@ -1820,7 +1832,7 @@ class MainActivity : AppCompatActivity() {
         }
         layout.addView(langBtn)
 
-        val themes = arrayOf("Sombre", "Blanc", "Emerald")
+        val themes = arrayOf("Sombre", "Blanc", "Emerald", "Miqaty")
         var selectedTheme = prefs.getString("theme", "Sombre") ?: "Sombre"
         val themeBtn = Button(this).apply {
             text = tr("Thème : ", "المظهر: ", "Theme: ") + themeDisplayLabel(selectedTheme)
@@ -1917,7 +1929,6 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { checkForUpdates(silentIfUpToDate = false) }
         })
 
-        // Bouton pour demander les permissions stockage si besoin
         layout.addView(Button(this).apply {
             text = tr(
                 "Autoriser stockage (Downloads)",
@@ -2161,11 +2172,9 @@ class MainActivity : AppCompatActivity() {
                             if (existing != null && existing.exists() && existing.length() > 0L && pendingApkVersion == latestTag) {
                                 showReadyUpdateDialog(existing, current, latestTag)
                             } else if (apkUrl.isNotBlank()) {
-                                // Avant téléchargement : s'assurer d'avoir les permissions
                                 if (canWriteToDownloads()) {
                                     downloadApkInBackground(apkUrl, current, latestTag, silentIfUpToDate)
                                 } else {
-                                    // Demander la permission selon la version Android, puis télécharger
                                     pendingApkUrl = apkUrl
                                     pendingCurrentVersion = current
                                     pendingLatestTag = latestTag
@@ -2203,7 +2212,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Stockage temporaire pour reprendre le téléchargement après obtention de la permission
     private var pendingApkUrl: String = ""
     private var pendingCurrentVersion: String = ""
     private var pendingLatestTag: String = ""
@@ -2297,7 +2305,6 @@ class MainActivity : AppCompatActivity() {
     private fun triggerManualApkInstall(apkFile: File) {
         try {
             writeBackupJson()
-            // Sur Android 8+ : vérifier la permission "installer des applications inconnues"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (!packageManager.canRequestPackageInstalls()) {
                     val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
