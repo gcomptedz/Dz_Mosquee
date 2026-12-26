@@ -167,6 +167,26 @@ class MainActivity : AppCompatActivity() {
             applyFullscreen()
             updateNetworkIndicator()
 
+            // Réapplique le plein écran après le premier layout
+            window.decorView.post { applyFullscreen() }
+
+            // Listener focus fenêtre : réapplique plein écran à chaque reprise
+            window.decorView.setOnWindowFocusChangeListener { hasFocus ->
+                if (hasFocus) {
+                    applyFullscreen()
+                }
+            }
+
+            // Listener visibilité barres système (API < 30)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                @Suppress("DEPRECATION")
+                window.decorView.setOnSystemUiVisibilityChangeListener { visibility ->
+                    if ((visibility and View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) {
+                        window.decorView.postDelayed({ applyFullscreen() }, 150L)
+                    }
+                }
+            }
+
             lastMinuteRendered = ""
             updateClockAndPrayers()
             handler.post(tickRunnable)
@@ -225,7 +245,6 @@ class MainActivity : AppCompatActivity() {
     private fun ensureStoragePermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Android 11+ : MANAGE_EXTERNAL_STORAGE pour écrire dans Downloads
-            // On ne force pas au démarrage, proposé au moment du téléchargement
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val granted = ContextCompat.checkSelfPermission(
                 this, Manifest.permission.WRITE_EXTERNAL_STORAGE
@@ -326,10 +345,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ============ PLEIN ÉCRAN ============
+    // ============ PLEIN ÉCRAN RENFORCÉ ============
 
     private fun applyFullscreen() {
         val enabled = prefs.getBoolean("fullscreen_enabled", true)
+        if (enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (enabled) {
                 window.setDecorFitsSystemWindows(false)
@@ -344,22 +371,50 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             if (enabled) {
-                window.setFlags(
-                    WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                    WindowManager.LayoutParams.FLAG_FULLSCREEN
-                )
                 @Suppress("DEPRECATION")
                 window.decorView.systemUiVisibility =
                     View.SYSTEM_UI_FLAG_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                     View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
                 @Suppress("DEPRECATION")
                 window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
             }
         }
+    }
+
+    // ============ LECTURE DES HORAIRES (accepte dohr/dhuhr et icha/isha) ============
+
+    private fun readTime(day: JSONObject?, key: String): String {
+        if (day == null) return "--:--"
+        val baseTimes = day.optJSONObject("base_times")
+        val source = baseTimes ?: day
+
+        val candidates = when (key) {
+            "dohr" -> listOf("dohr", "dhuhr")
+            "icha" -> listOf("icha", "isha")
+            else -> listOf(key)
+        }
+
+        for (c in candidates) {
+            val v = source.optString(c, "")
+            if (v.isNotBlank() && v != "--:--") {
+                return normalizeDigits(v)
+            }
+        }
+        // Fallback : chercher aussi dans day directement si base_times existe
+        if (baseTimes != null) {
+            for (c in candidates) {
+                val v = day.optString(c, "")
+                if (v.isNotBlank() && v != "--:--") {
+                    return normalizeDigits(v)
+                }
+            }
+        }
+        return "--:--"
     }
 
     // ============ RESTE DE LA LOGIQUE ============
@@ -1409,12 +1464,11 @@ class MainActivity : AppCompatActivity() {
 
         val wilaya = (prefs.getString("wilaya", "alger") ?: "alger").lowercase(Locale.US)
         val offsetObj = rootJson?.optJSONObject("wilaya_offsets_minutes")?.optJSONObject(wilaya)
-        val baseTimes = matchedDay?.optJSONObject("base_times") ?: matchedDay
 
         fun adjustedTime(key: String): String {
-            val raw = normalizeDigits(baseTimes?.optString(key, "--:--") ?: "--:--")
+            val raw = readTime(matchedDay, key)
             val off = offsetObj?.optInt(key, 0) ?: 0
-            return if (off == 0) raw else addMinutes(raw, off)
+            return if (off == 0 || raw == "--:--") raw else addMinutes(raw, off)
         }
 
         val prayers = listOf(
@@ -1432,16 +1486,9 @@ class MainActivity : AppCompatActivity() {
         if (hhmm == lastMinuteRendered && displayHost.childCount > 0) return
         lastMinuteRendered = hhmm
 
-        val jsonHijri = when (langCode()) {
-            "ar" -> matchedDay?.optString("hijri_label_ar", "").orEmpty()
-            "en" -> matchedDay?.optString("hijri_label_en", "").orEmpty()
-            else -> matchedDay?.optString("hijri_label_fr", "").orEmpty()
-        }
-        hijriText.text = normalizeDigits(
-            jsonHijri.ifEmpty {
-                matchedDay?.optString("hijri", "").orEmpty().ifEmpty { formatHijriFallback() }
-            }
-        )
+        // Hijri : reconstruire depuis le JSON (hijri_month_ar + hijri_day) ou fallback
+        val hijriLabel = buildHijriLabel(matchedDay)
+        hijriText.text = hijriLabel
 
         val nowMin = parseTimeToMinutes(hhmm) ?: 0
         var nextIdx = -1
@@ -1478,6 +1525,36 @@ class MainActivity : AppCompatActivity() {
         )
 
         renderDisplayMode(prayers, nextIdx, defaultsIqamah)
+    }
+
+    private fun buildHijriLabel(day: JSONObject?): String {
+        if (day == null) return formatHijriFallback()
+
+        // 1) Si le JSON contient déjà hijri_label_*
+        val existing = when (langCode()) {
+            "ar" -> day.optString("hijri_label_ar", "")
+            "en" -> day.optString("hijri_label_en", "")
+            else -> day.optString("hijri_label_fr", "")
+        }
+        if (existing.isNotBlank()) return normalizeDigits(existing)
+
+        // 2) Sinon reconstruire depuis hijri_month_ar + hijri_day
+        val dayNum = day.optInt("hijri_day", 0)
+        val monthAr = day.optString("hijri_month_ar", "")
+        val monthEn = day.optString("hijri_month_en", "")
+        if (dayNum > 0 && (monthAr.isNotBlank() || monthEn.isNotBlank())) {
+            return when (langCode()) {
+                "ar" -> normalizeDigits("$dayNum $monthAr 1448 هـ")
+                "en" -> normalizeDigits("$dayNum $monthEn 1448 AH")
+                else -> normalizeDigits("$dayNum $monthAr 1448")
+            }
+        }
+
+        // 3) Fallback : hijri ISO (ex. 1448-02-01)
+        val hijriIso = day.optString("hijri", "")
+        if (hijriIso.isNotBlank()) return normalizeDigits(hijriIso)
+
+        return formatHijriFallback()
     }
 
     private fun formatIqamahBadge(key: String, defaultsIqamah: Map<String, Int>): String {
@@ -1613,7 +1690,8 @@ class MainActivity : AppCompatActivity() {
                     val iqamahText = if (key == "chourouq") {
                         "—"
                     } else {
-                        normalizeDigits(addMinutes(prayers[i].third, iqamahOffset(key, defaultsIqamah[key] ?: 10)))
+                        val adhan = prayers[i].third
+                        if (adhan == "--:--") "—" else normalizeDigits(addMinutes(adhan, iqamahOffset(key, defaultsIqamah[key] ?: 10)))
                     }
                     row.addView(TextView(this).apply {
                         text = iqamahText
