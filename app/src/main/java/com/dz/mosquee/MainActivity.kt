@@ -171,11 +171,11 @@ class MainActivity : AppCompatActivity() {
             window.decorView.post { applyFullscreen() }
 
             // Listener focus fenêtre : réapplique plein écran à chaque reprise
-            window.decorView.setOnWindowFocusChangeListener { hasFocus ->
-                if (hasFocus) {
-                    applyFullscreen()
-                }
-            }
+            window.decorView.viewTreeObserver.addOnWindowFocusChangeListener { hasFocus ->
+               if (hasFocus) {
+                   applyFullscreen()
+               }
+             }
 
             // Listener visibilité barres système (API < 30)
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -186,7 +186,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-
             lastMinuteRendered = ""
             updateClockAndPrayers()
             handler.post(tickRunnable)
