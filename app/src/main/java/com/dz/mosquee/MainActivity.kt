@@ -108,6 +108,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var overlaySubText: TextView
     private lateinit var overlayPrayerBar: LinearLayout
 
+    // Durées (écran séparé)
+    private lateinit var durationsContainer: LinearLayout
+    private lateinit var durationsSummary: TextView
+    private lateinit var durationsEditHost: LinearLayout
+    private lateinit var durationsEditBtn: Button
+    private lateinit var durationsBackBtn: Button
+
+    private var durationsEditing = false
+    private val phaseEdits = mutableMapOf<String, EditText>()
+    private val iqamahEdits = mutableMapOf<String, EditText>()
+
     private lateinit var clockText: TextView
     private lateinit var secondsText: TextView
     private lateinit var dateText: TextView
@@ -121,6 +132,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusDot: View
     private lateinit var statusText: TextView
     private lateinit var settingsBtn: Button
+    private lateinit var durationsBtn: Button
 
     private var lastMinuteRendered = ""
     private val bootRefMs = SystemClock.elapsedRealtime()
@@ -156,13 +168,11 @@ class MainActivity : AppCompatActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             prefs = getSharedPreferences("mosquee_settings", Context.MODE_PRIVATE)
 
-            restoreBackupIfFreshInstall()
-            ensureMinManualClockFloor()
-
             loadLocalSchedules()
             loadLocalDouas()
             loadLocalAfterSalat()
             loadPendingApkIfExists()
+            ensureMinManualClockFloor()
 
             buildUi()
             applyLanguageDirection()
@@ -172,11 +182,9 @@ class MainActivity : AppCompatActivity() {
             updateNetworkIndicator()
 
             window.decorView.post { applyFullscreen() }
-
             window.decorView.viewTreeObserver.addOnWindowFocusChangeListener { hasFocus ->
                 if (hasFocus) applyFullscreen()
             }
-
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
                 @Suppress("DEPRECATION")
                 window.decorView.setOnSystemUiVisibilityChangeListener { visibility ->
@@ -190,7 +198,8 @@ class MainActivity : AppCompatActivity() {
             updateClockAndPrayers()
             handler.post(tickRunnable)
 
-            ensureStoragePermissionOnFirstLaunch()
+            // Backup au 1er lancement (Choix A)
+            handleFirstLaunchBackup()
 
             val firstInstallDone = prefs.getBoolean("initial_fetch_done", false)
             if (!firstInstallDone && (!downloadedScheduleFile().exists() || !downloadedDouasFile().exists())) {
@@ -239,16 +248,14 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    // ============ TÉLÉCOMMANDE / LONG-PRESS ============
+    // ============ TÉLÉCOMMANDE ============
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             showSettingsDialog()
             return true
         }
-        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
-            event?.startTracking()
-        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) event?.startTracking()
         return super.onKeyDown(keyCode, event)
     }
 
@@ -262,27 +269,30 @@ class MainActivity : AppCompatActivity() {
 
     // ============ FONT SCALE ============
 
-    private fun fontScale(): Float =
-        prefs.getFloat("font_scale", 1.0f).coerceIn(0.7f, 1.4f)
-
+    private fun fontScale(): Float = prefs.getFloat("font_scale", 1.0f).coerceIn(0.7f, 1.4f)
     private fun sp(base: Float): Float = base * fontScale()
 
-    // ============ PERMISSIONS ============
+    // ============ BACKUP 1ER LANCEMENT (A) ============
 
-    private fun ensureStoragePermissionOnFirstLaunch() {
-        val done = prefs.getBoolean("first_launch_permissions_done", false)
-        if (done) return
-        prefs.edit().putBoolean("first_launch_permissions_done", true).apply()
+    private fun handleFirstLaunchBackup() {
+        if (prefs.getBoolean("first_launch_backup_checked", false)) return
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (!Environment.isExternalStorageManager()) {
+            if (Environment.isExternalStorageManager()) {
+                applyBackupOrDefaults()
+                prefs.edit().putBoolean("first_launch_backup_checked", true).apply()
+            } else {
+                // Demander la permission ; on applique dans onActivityResult / onRequestPermissionsResult
                 requestManageStoragePermission()
             }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val granted = ContextCompat.checkSelfPermission(
                 this, Manifest.permission.WRITE_EXTERNAL_STORAGE
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
+            if (granted) {
+                applyBackupOrDefaults()
+                prefs.edit().putBoolean("first_launch_backup_checked", true).apply()
+            } else {
                 ActivityCompat.requestPermissions(
                     this,
                     arrayOf(
@@ -292,7 +302,75 @@ class MainActivity : AppCompatActivity() {
                     REQ_STORAGE
                 )
             }
+        } else {
+            applyBackupOrDefaults()
+            prefs.edit().putBoolean("first_launch_backup_checked", true).apply()
         }
+    }
+
+    private fun applyBackupOrDefaults() {
+        val backup = sharedBackupFile()
+        if (backup.exists() && backup.length() > 0L) {
+            try {
+                val root = JSONObject(backup.readText())
+                val s = root.optJSONObject("settings")
+                if (s != null) {
+                    applySettingsFromJson(s)
+                }
+                // fichier invalide → ignoré silencieusement
+            } catch (_: Exception) {
+                // ignoré silencieusement
+            }
+        }
+        // si absent ou corrompu : on garde les défauts déjà chargés dans prefs
+        applyLanguageDirection()
+        applyBackground(dynamic = true)
+        applyTheme()
+        lastMinuteRendered = ""
+        updateClockAndPrayers()
+    }
+
+    private fun applySettingsFromJson(s: JSONObject) {
+        val editor = prefs.edit()
+        editor.putBoolean("settings_initialized", true)
+        editor.putString("mosque_name", s.optString("mosque_name", getString(R.string.default_mosque_name)))
+        editor.putString("wilaya", s.optString("wilaya", "alger"))
+        editor.putString("lang", s.optString("lang", "ar"))
+        editor.putString("theme", s.optString("theme", "Sombre"))
+        editor.putString("display_mode", s.optString("display_mode", "Cartes"))
+        editor.putInt("hijri_text_size_sp", s.optInt("hijri_text_size_sp", 16).coerceIn(10, 32))
+        editor.putBoolean("fullscreen_enabled", s.optBoolean("fullscreen_enabled", true))
+        editor.putFloat("font_scale", s.optDouble("font_scale", 1.0).toFloat().coerceIn(0.7f, 1.4f))
+
+        val bg = s.optJSONObject("background")
+        if (bg != null) {
+            val mode = bg.optString("mode", "none")
+            val file = if (mode == "none") "" else bg.optString("selected_file", "")
+            editor.putString("bg_file", file)
+            editor.putBoolean("dynamic_bg_enabled", bg.optBoolean("dynamic_enabled", false))
+        }
+
+        val mc = s.optJSONObject("manual_clock")
+        if (mc != null) {
+            editor.putBoolean("manual_clock_enabled", mc.optBoolean("enabled", false))
+            editor.putLong("manual_offset_minutes", mc.optLong("offset_minutes", 0L))
+            editor.putString("manual_min_date_iso", mc.optString("min_date_iso", ""))
+        }
+
+        val iq = s.optJSONObject("iqamah_offsets_minutes")
+        if (iq != null) {
+            for (k in listOf("fajr", "dohr", "asr", "maghrib", "icha")) {
+                if (iq.has(k)) editor.putInt("iqamah_$k", iq.optInt(k, 10).coerceIn(0, 90))
+            }
+        }
+
+        val ph = s.optJSONObject("phase_durations_seconds")
+        if (ph != null) {
+            for (k in listOf("pre_adhan", "adhan_logo", "adhan_doua", "phone_reminder", "iqamah_countdown", "salat_logo", "after_salat_item")) {
+                if (ph.has(k)) editor.putInt("phase_$k", ph.optInt(k, 15).coerceIn(5, 3600))
+            }
+        }
+        editor.apply()
     }
 
     private fun requestManageStoragePermission() {
@@ -307,9 +385,15 @@ class MainActivity : AppCompatActivity() {
                     startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                 } catch (_: Exception) {
                     Toast.makeText(this, "Impossible d'ouvrir les paramètres", Toast.LENGTH_LONG).show()
+                    finishFirstLaunchCheck()
                 }
             }
         }
+    }
+
+    private fun finishFirstLaunchCheck() {
+        applyBackupOrDefaults()
+        prefs.edit().putBoolean("first_launch_backup_checked", true).apply()
     }
 
     override fun onRequestPermissionsResult(
@@ -319,51 +403,35 @@ class MainActivity : AppCompatActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_STORAGE) {
-            val ok = grantResults.isNotEmpty() &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED
-            if (!ok) {
-                Toast.makeText(
-                    this,
-                    tr(
-                        "Permission stockage refusée. Les APK seront téléchargés dans le cache interne.",
-                        "تم رفض إذن التخزين. سيتم تحميل التحديثات في الذاكرة الداخلية.",
-                        "Storage permission denied. APKs will be downloaded to internal cache."
-                    ),
-                    Toast.LENGTH_LONG
-                ).show()
+            val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (!prefs.getBoolean("first_launch_backup_checked", false)) {
+                if (ok) applyBackupOrDefaults()
+                prefs.edit().putBoolean("first_launch_backup_checked", true).apply()
+            } else {
+                maybeResumePendingApkDownload()
             }
-            maybeResumePendingApkDownload()
         }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_MANAGE_STORAGE) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                if (!Environment.isExternalStorageManager()) {
-                    Toast.makeText(
-                        this,
-                        tr(
-                            "Permission refusée. Les APK seront téléchargés dans le cache interne.",
-                            "تم رفض الإذن. سيتم تحميل التحديثات في الذاكرة الداخلية.",
-                            "Permission denied. APKs will be downloaded to internal cache."
-                        ),
-                        Toast.LENGTH_LONG
-                    ).show()
+            if (!prefs.getBoolean("first_launch_backup_checked", false)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
+                    applyBackupOrDefaults()
                 }
+                prefs.edit().putBoolean("first_launch_backup_checked", true).apply()
+            } else {
+                maybeResumePendingApkDownload()
             }
-            maybeResumePendingApkDownload()
         }
     }
 
     private fun canWriteToDownloads(): Boolean {
         return when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
-                Environment.isExternalStorageManager()
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> Environment.isExternalStorageManager()
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ->
-                ContextCompat.checkSelfPermission(
-                    this, Manifest.permission.WRITE_EXTERNAL_STORAGE
-                ) == PackageManager.PERMISSION_GRANTED
+                ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
             else -> true
         }
     }
@@ -389,14 +457,12 @@ class MainActivity : AppCompatActivity() {
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         }
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (enabled) {
                 window.setDecorFitsSystemWindows(false)
                 window.insetsController?.let {
                     it.hide(WindowInsets.Type.systemBars())
-                    it.systemBarsBehavior =
-                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 }
             } else {
                 window.setDecorFitsSystemWindows(true)
@@ -425,13 +491,11 @@ class MainActivity : AppCompatActivity() {
         if (day == null) return "--:--"
         val baseTimes = day.optJSONObject("base_times")
         val source = baseTimes ?: day
-
         val candidates = when (key) {
             "dohr" -> listOf("dohr", "dhuhr")
             "icha" -> listOf("icha", "isha")
             else -> listOf(key)
         }
-
         for (c in candidates) {
             val v = source.optString(c, "")
             if (v.isNotBlank() && v != "--:--") return normalizeDigits(v)
@@ -469,9 +533,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun formatMmSs(totalSec: Long): String {
         val safeSec = totalSec.coerceAtLeast(0L)
-        val mm = safeSec / 60L
-        val ss = safeSec % 60L
-        return normalizeDigits(String.format(Locale.US, "%02d:%02d", mm, ss))
+        return normalizeDigits(String.format(Locale.US, "%02d:%02d", safeSec / 60L, safeSec % 60L))
     }
 
     private fun downloadedScheduleFile(): File = File(filesDir, "Times-1448.json")
@@ -553,67 +615,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun restoreBackupIfFreshInstall() {
-        if (prefs.getBoolean("settings_initialized", false)) return
-        val candidates = mutableListOf<File>()
-        if (canWriteToDownloads()) {
-            try {
-                val shared = sharedBackupFile()
-                if (shared.exists() && shared.length() > 0L) candidates.add(shared)
-            } catch (_: Exception) {
-            }
-        }
-        if (localBackupFile().exists() && localBackupFile().length() > 0L) candidates.add(localBackupFile())
-        val candidate = candidates.firstOrNull() ?: return
-
-        try {
-            val root = JSONObject(candidate.readText())
-            val s = root.optJSONObject("settings") ?: return
-            val editor = prefs.edit()
-            editor.putString("mosque_name", s.optString("mosque_name", getString(R.string.default_mosque_name)))
-            editor.putString("wilaya", s.optString("wilaya", "alger"))
-            editor.putString("lang", s.optString("lang", "ar"))
-            editor.putString("theme", s.optString("theme", "Sombre"))
-            editor.putString("display_mode", s.optString("display_mode", "Cartes"))
-            editor.putInt("hijri_text_size_sp", s.optInt("hijri_text_size_sp", 16).coerceIn(10, 32))
-            editor.putBoolean("fullscreen_enabled", s.optBoolean("fullscreen_enabled", true))
-            editor.putFloat("font_scale", s.optDouble("font_scale", 1.0).toFloat().coerceIn(0.7f, 1.4f))
-
-            val bg = s.optJSONObject("background")
-            if (bg != null) {
-                val mode = bg.optString("mode", "none")
-                val file = if (mode == "none") "" else bg.optString("selected_file", "")
-                editor.putString("bg_file", file)
-                editor.putBoolean("dynamic_bg_enabled", bg.optBoolean("dynamic_enabled", false))
-            }
-
-            val mc = s.optJSONObject("manual_clock")
-            if (mc != null) {
-                editor.putBoolean("manual_clock_enabled", mc.optBoolean("enabled", false))
-                editor.putLong("manual_offset_minutes", mc.optLong("offset_minutes", 0L))
-                editor.putString("manual_min_date_iso", mc.optString("min_date_iso", ""))
-            }
-
-            val iq = s.optJSONObject("iqamah_offsets_minutes")
-            if (iq != null) {
-                for (k in listOf("fajr", "dohr", "asr", "maghrib", "icha")) {
-                    if (iq.has(k)) editor.putInt("iqamah_$k", iq.optInt(k, 10).coerceIn(0, 90))
-                }
-            }
-
-            val ph = s.optJSONObject("phase_durations_seconds")
-            if (ph != null) {
-                for (k in listOf("pre_adhan", "adhan_logo", "adhan_doua", "phone_reminder", "iqamah_countdown", "salat_logo", "after_salat_item")) {
-                    if (ph.has(k)) editor.putInt("phase_$k", ph.optInt(k, 15).coerceIn(5, 3600))
-                }
-            }
-
-            editor.putBoolean("settings_initialized", true)
-            editor.apply()
-        } catch (_: Exception) {
-        }
-    }
-
     private fun todayIsoDate(epochMs: Long = System.currentTimeMillis()): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }.format(Date(epochMs))
 
@@ -623,22 +624,16 @@ class MainActivity : AppCompatActivity() {
         val systemNow = System.currentTimeMillis()
         val offsetMin = prefs.getLong("manual_offset_minutes", 0L)
         val effective = systemNow + offsetMin * 60_000L
-        val floorDay = startOfDayEpochMs(systemNow)
-        if (effective < floorDay) {
-            prefs.edit()
-                .putLong("manual_offset_minutes", 0L)
-                .putBoolean("manual_clock_enabled", false)
-                .apply()
+        if (effective < startOfDayEpochMs(systemNow)) {
+            prefs.edit().putLong("manual_offset_minutes", 0L).putBoolean("manual_clock_enabled", false).apply()
         }
     }
 
     private fun startOfDayEpochMs(epochMs: Long): Long {
         val cal = Calendar.getInstance(tz).apply {
             timeInMillis = epochMs
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }
         return cal.timeInMillis
     }
@@ -648,18 +643,14 @@ class MainActivity : AppCompatActivity() {
         if (file.exists() && file.length() > 0L) {
             try {
                 val parsed = JSONObject(file.readText())
-                if (parsed.optJSONArray("days") != null) {
-                    rootJson = parsed
-                    return
-                }
+                if (parsed.optJSONArray("days") != null) { rootJson = parsed; return }
             } catch (_: Exception) {
             }
         }
         for (assetName in listOf("Times-1448.json", "horaires_blida_1448.json")) {
             try {
                 val txt = assets.open(assetName).bufferedReader().use { it.readText() }
-                rootJson = JSONObject(txt)
-                return
+                rootJson = JSONObject(txt); return
             } catch (_: Exception) {
             }
         }
@@ -731,8 +722,7 @@ class MainActivity : AppCompatActivity() {
         if (savedPath.isNotBlank() && savedVersion.isNotBlank()) {
             val f = File(savedPath)
             if (f.exists() && f.length() > 0L && isRemoteVersionNewer(currentVersionName(), savedVersion)) {
-                pendingApkFile = f
-                pendingApkVersion = savedVersion
+                pendingApkFile = f; pendingApkVersion = savedVersion
             } else {
                 prefs.edit().remove("pending_apk_path").remove("pending_apk_version").apply()
             }
@@ -744,9 +734,7 @@ class MainActivity : AppCompatActivity() {
         if (offsetsObj != null && offsetsObj.length() > 0) {
             val list = mutableListOf<String>()
             val keys = offsetsObj.keys()
-            while (keys.hasNext()) {
-                list.add(keys.next().lowercase(Locale.US))
-            }
+            while (keys.hasNext()) list.add(keys.next().lowercase(Locale.US))
             return list.sorted()
         }
         return defaultWilayas
@@ -760,9 +748,7 @@ class MainActivity : AppCompatActivity() {
                 if (!list.contains(it)) list.add(it)
             }
         }
-        for (b in defaultBackgrounds) {
-            if (!list.contains(b)) list.add(b)
-        }
+        for (b in defaultBackgrounds) if (!list.contains(b)) list.add(b)
         return list
     }
 
@@ -803,11 +789,7 @@ class MainActivity : AppCompatActivity() {
             shape = GradientDrawable.OVAL
             setColor(if (online) Color.parseColor("#22C55E") else Color.parseColor("#F59E0B"))
         }
-        statusText.text = if (online) {
-            getString(R.string.status_online)
-        } else {
-            getString(R.string.status_offline)
-        }
+        statusText.text = if (online) getString(R.string.status_online) else getString(R.string.status_offline)
     }
 
     private fun applyLanguageDirection() {
@@ -817,15 +799,12 @@ class MainActivity : AppCompatActivity() {
             overlayPrayerBar.layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
         mosqueText.gravity = if (isArabic()) Gravity.START else Gravity.END
-        settingsBtn.text = tr(
-            getString(R.string.settings_button),
-            "⚙ الإعدادات",
-            "⚙ Settings"
-        )
+        settingsBtn.text = tr(getString(R.string.settings_button), "⚙ الإعدادات", "⚙ Settings")
+        durationsBtn.text = tr("⏱ Durées", "⏱ المدد", "⏱ Durations")
         updateNetworkIndicator()
     }
 
-    // ============ FONDS DYNAMIQUES (occasion + période) ============
+    // ============ FONDS DYNAMIQUES ============
 
     private fun hijriOccasionKey(day: JSONObject?): String {
         if (day == null) return "default"
@@ -853,17 +832,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun assetsHas(path: String): Boolean {
-        return try {
-            assets.open(path).use { true }
-        } catch (_: Exception) {
-            false
-        }
+        return try { assets.open(path).use { true } } catch (_: Exception) { false }
     }
 
     private fun applyBackground(dynamic: Boolean = true) {
         val bgFile = prefs.getString("bg_file", "") ?: ""
         val dynamicEnabled = prefs.getBoolean("dynamic_bg_enabled", false)
-
         val chosenFile: String = if (dynamicEnabled && dynamic) {
             val now = Date()
             val isoDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }.format(now)
@@ -872,30 +846,22 @@ class MainActivity : AppCompatActivity() {
             if (days != null) {
                 for (i in 0 until days.length()) {
                     val item = days.optJSONObject(i)
-                    if (item != null && item.optString("date") == isoDate) {
-                        matchedDay = item
-                        break
-                    }
+                    if (item != null && item.optString("date") == isoDate) { matchedDay = item; break }
                 }
             }
             val occasion = hijriOccasionKey(matchedDay)
             val hour = Calendar.getInstance(tz).apply { timeInMillis = now.time }.get(Calendar.HOUR_OF_DAY)
             val period = dayPeriodKey(hour)
-
             val candidates = listOf(
-                "bg_${occasion}.jpg",
-                "bg_${occasion}.png",
-                "bg_${period}.jpg",
-                "bg_${period}.png",
+                "bg_${occasion}.jpg", "bg_${occasion}.png",
+                "bg_${period}.jpg", "bg_${period}.png",
                 bgFile
             )
             candidates.firstOrNull { name ->
                 name.isNotBlank() && name != "none" &&
                     (File(logosDir(), name).exists() || assetsHas("logos/$name"))
             } ?: bgFile
-        } else {
-            bgFile
-        }
+        } else bgFile
 
         if (chosenFile.isBlank() || chosenFile == "none") {
             rootFrame.background = null
@@ -903,24 +869,15 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val bmp = loadLogoBitmap(chosenFile)
-        if (bmp != null) {
-            rootFrame.background = BitmapDrawable(resources, bmp)
-        } else {
-            rootFrame.background = null
-            rootFrame.setBackgroundColor(Color.BLACK)
-        }
+        if (bmp != null) rootFrame.background = BitmapDrawable(resources, bmp)
+        else { rootFrame.background = null; rootFrame.setBackgroundColor(Color.BLACK) }
     }
 
     // ============ UI ============
 
     private fun buildUi() {
-        rootFrame = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-        }
-        rootFrame.setOnLongClickListener {
-            showSettingsDialog()
-            true
-        }
+        rootFrame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        // NOTE : long-press écran = paramètres SUPPRIMÉ (demande utilisateur)
 
         mainBg = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -931,10 +888,8 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-
         mosqueText = TextView(this).apply {
-            textSize = sp(20f)
-            setTypeface(typeface, Typeface.BOLD)
+            textSize = sp(20f); setTypeface(typeface, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         topBar.addView(mosqueText)
@@ -945,30 +900,24 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(18, 6, 18, 6)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#99000000"))
-                cornerRadius = 12f
+                setColor(Color.parseColor("#99000000")); cornerRadius = 12f
             }
         }
         dateText = TextView(this).apply {
-            textSize = sp(17f)
-            gravity = Gravity.CENTER_HORIZONTAL
+            textSize = sp(17f); gravity = Gravity.CENTER_HORIZONTAL
             setTypeface(typeface, Typeface.BOLD)
         }
         hijriText = TextView(this).apply {
             textSize = sp(prefs.getInt("hijri_text_size_sp", 16).toFloat())
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, 2, 0, 0)
+            gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, 2, 0, 0)
             setShadowLayer(6f, 0f, 0f, Color.BLACK)
         }
-        centerDateBox.addView(dateText)
-        centerDateBox.addView(hijriText)
+        centerDateBox.addView(dateText); centerDateBox.addView(hijriText)
         mainBg.addView(centerDateBox)
 
         alertText = TextView(this).apply {
-            textSize = sp(13f)
-            gravity = Gravity.CENTER_HORIZONTAL
-            setTextColor(Color.parseColor("#EF4444"))
-            setPadding(0, 4, 0, 0)
+            textSize = sp(13f); gravity = Gravity.CENTER_HORIZONTAL
+            setTextColor(Color.parseColor("#EF4444")); setPadding(0, 4, 0, 0)
         }
         mainBg.addView(alertText)
 
@@ -980,24 +929,16 @@ class MainActivity : AppCompatActivity() {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
             }
         }
-        clockText = TextView(this).apply {
-            textSize = sp(74f)
-            setTypeface(typeface, Typeface.BOLD)
-        }
+        clockText = TextView(this).apply { textSize = sp(74f); setTypeface(typeface, Typeface.BOLD) }
         secondsText = TextView(this).apply {
-            textSize = sp(32f)
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(8, 0, 0, 0)
+            textSize = sp(32f); setTypeface(typeface, Typeface.BOLD); setPadding(8, 0, 0, 0)
         }
-        clockRow.addView(clockText)
-        clockRow.addView(secondsText)
+        clockRow.addView(clockText); clockRow.addView(secondsText)
         mainBg.addView(clockRow)
 
         nextPrayerText = TextView(this).apply {
-            textSize = sp(21f)
-            gravity = Gravity.CENTER_HORIZONTAL
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(24, 10, 24, 10)
+            textSize = sp(21f); gravity = Gravity.CENTER_HORIZONTAL
+            setTypeface(typeface, Typeface.BOLD); setPadding(24, 10, 24, 10)
         }
         mainBg.addView(nextPrayerText)
 
@@ -1011,9 +952,7 @@ class MainActivity : AppCompatActivity() {
         mainBg.addView(displayHost)
 
         bannerText = TextView(this).apply {
-            textSize = sp(17f)
-            gravity = Gravity.CENTER
-            setPadding(16, 12, 16, 12)
+            textSize = sp(17f); gravity = Gravity.CENTER; setPadding(16, 12, 16, 12)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1023,28 +962,25 @@ class MainActivity : AppCompatActivity() {
 
         val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 18, 0, 0)
+            gravity = Gravity.CENTER_VERTICAL; setPadding(0, 18, 0, 0)
         }
-
         val statusBox = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 16, 0)
+            gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 16, 0)
         }
         statusDot = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(14, 14).apply { setMargins(0, 0, 8, 0) }
         }
-        statusText = TextView(this).apply {
-            textSize = sp(13f)
-            setTypeface(typeface, Typeface.BOLD)
-        }
-        statusBox.addView(statusDot)
-        statusBox.addView(statusText)
+        statusText = TextView(this).apply { textSize = sp(13f); setTypeface(typeface, Typeface.BOLD) }
+        statusBox.addView(statusDot); statusBox.addView(statusText)
 
         versionBadge = TextView(this).apply {
             textSize = sp(14f)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        durationsBtn = Button(this).apply {
+            textSize = sp(14f)
+            setOnClickListener { showDurationsScreen() }
         }
         settingsBtn = Button(this).apply {
             textSize = sp(15f)
@@ -1052,6 +988,7 @@ class MainActivity : AppCompatActivity() {
         }
         bottomBar.addView(statusBox)
         bottomBar.addView(versionBadge)
+        bottomBar.addView(durationsBtn)
         bottomBar.addView(settingsBtn)
         mainBg.addView(bottomBar)
 
@@ -1064,49 +1001,35 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(40, 28, 40, 24)
-            visibility = View.GONE
-            alpha = 0f
-            isClickable = true
-            isFocusable = true
+            visibility = View.GONE; alpha = 0f
+            isClickable = true; isFocusable = true
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         }
         overlayTitle = TextView(this).apply {
-            textSize = sp(30f)
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 14)
+            textSize = sp(30f); setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, 14)
         }
         overlayImage = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(420, 220).apply {
-                setMargins(0, 4, 0, 12)
-            }
+            layoutParams = LinearLayout.LayoutParams(420, 220).apply { setMargins(0, 4, 0, 12) }
             visibility = View.GONE
         }
         overlayText = TextView(this).apply {
-            textSize = sp(96f)
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(16, 8, 16, 8)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            ).apply { gravity = Gravity.CENTER }
+            textSize = sp(96f); setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER; setPadding(16, 8, 16, 8)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+                .apply { gravity = Gravity.CENTER }
         }
         overlaySubText = TextView(this).apply {
-            textSize = sp(24f)
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(16, 4, 16, 16)
+            textSize = sp(24f); setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER; setPadding(16, 4, 16, 16)
         }
         overlayPrayerBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            visibility = View.GONE
+            gravity = Gravity.CENTER; visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1118,43 +1041,82 @@ class MainActivity : AppCompatActivity() {
         overlayContainer.addView(overlaySubText)
         overlayContainer.addView(overlayPrayerBar)
 
+        // Écran Durées (séparé)
+        durationsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(40, 28, 40, 24)
+            visibility = View.GONE
+            isClickable = true; isFocusable = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        durationsBackBtn = Button(this).apply {
+            text = tr("← Retour", "← رجوع", "← Back")
+            setOnClickListener {
+                durationsEditing = false
+                durationsContainer.visibility = View.GONE
+                mainBg.visibility = View.VISIBLE
+            }
+        }
+        val durTitle = TextView(this).apply {
+            text = tr("Durées des phases et Iqamah", "مدد المراحل والإقامة", "Phase & Iqamah durations")
+            textSize = sp(26f); setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER; setPadding(0, 8, 0, 8)
+        }
+        durationsSummary = TextView(this).apply {
+            textSize = sp(18f); gravity = Gravity.CENTER; setPadding(0, 8, 0, 8)
+        }
+        durationsEditBtn = Button(this).apply {
+            text = tr("✏️ Modifier", "✏️ تعديل", "✏️ Edit")
+            setOnClickListener { toggleDurationsEditing() }
+        }
+        durationsEditHost = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        durationsContainer.addView(durationsBackBtn)
+        durationsContainer.addView(durTitle)
+        durationsContainer.addView(durationsSummary)
+        durationsContainer.addView(durationsEditBtn)
+        durationsContainer.addView(ScrollView(this).apply { addView(durationsEditHost) })
+
+        durationsContainer.setOnLongClickListener {
+            if (!durationsEditing) toggleDurationsEditing()
+            true
+        }
+
         rootFrame.addView(overlayContainer)
+        rootFrame.addView(durationsContainer)
         setContentView(rootFrame)
     }
 
     private fun themeColors(): Map<String, Int> {
         return when (prefs.getString("theme", "Sombre")) {
             "Blanc" -> mapOf(
-                "bg" to Color.parseColor("#F8FAFC"),
-                "accent" to Color.parseColor("#0F766E"),
-                "text" to Color.parseColor("#0F172A"),
-                "muted" to Color.parseColor("#475569"),
-                "card" to Color.parseColor("#FFFFFF"),
-                "border" to Color.parseColor("#CBD5E1")
+                "bg" to Color.parseColor("#F8FAFC"), "accent" to Color.parseColor("#0F766E"),
+                "text" to Color.parseColor("#0F172A"), "muted" to Color.parseColor("#475569"),
+                "card" to Color.parseColor("#FFFFFF"), "border" to Color.parseColor("#CBD5E1")
             )
             "Emerald" -> mapOf(
-                "bg" to Color.parseColor("#071E18"),
-                "accent" to Color.parseColor("#34D399"),
-                "text" to Color.parseColor("#FFFFFF"),
-                "muted" to Color.parseColor("#9CC2B8"),
-                "card" to Color.parseColor("#11332A"),
-                "border" to Color.parseColor("#1F5A4B")
+                "bg" to Color.parseColor("#071E18"), "accent" to Color.parseColor("#34D399"),
+                "text" to Color.parseColor("#FFFFFF"), "muted" to Color.parseColor("#9CC2B8"),
+                "card" to Color.parseColor("#11332A"), "border" to Color.parseColor("#1F5A4B")
             )
             "Miqaty" -> mapOf(
-                "bg" to Color.parseColor("#0B1220"),
-                "accent" to Color.parseColor("#F0C24B"),
-                "text" to Color.parseColor("#F5F7FA"),
-                "muted" to Color.parseColor("#8A93A6"),
-                "card" to Color.parseColor("#141C2E"),
-                "border" to Color.parseColor("#1E2A44")
+                "bg" to Color.parseColor("#0B1220"), "accent" to Color.parseColor("#F0C24B"),
+                "text" to Color.parseColor("#F5F7FA"), "muted" to Color.parseColor("#8A93A6"),
+                "card" to Color.parseColor("#141C2E"), "border" to Color.parseColor("#1E2A44")
             )
             else -> mapOf(
-                "bg" to Color.parseColor("#060B16"),
-                "accent" to Color.parseColor("#E5B842"),
-                "text" to Color.parseColor("#FFFFFF"),
-                "muted" to Color.parseColor("#8A94A6"),
-                "card" to Color.parseColor("#111C30"),
-                "border" to Color.parseColor("#243656")
+                "bg" to Color.parseColor("#060B16"), "accent" to Color.parseColor("#E5B842"),
+                "text" to Color.parseColor("#FFFFFF"), "muted" to Color.parseColor("#8A94A6"),
+                "card" to Color.parseColor("#111C30"), "border" to Color.parseColor("#243656")
             )
         }
     }
@@ -1164,6 +1126,7 @@ class MainActivity : AppCompatActivity() {
         val hasBg = !(prefs.getString("bg_file", "") ?: "").isBlank() && prefs.getString("bg_file", "") != "none"
         mainBg.setBackgroundColor(if (hasBg) Color.parseColor("#88000000") else c["bg"]!!)
         overlayContainer.setBackgroundColor(Color.parseColor("#050B18"))
+        durationsContainer.setBackgroundColor(c["bg"]!!)
         hijriText.setTextColor(c["accent"]!!)
         hijriText.textSize = sp(prefs.getInt("hijri_text_size_sp", 16).toFloat())
         dateText.setTextColor(Color.WHITE)
@@ -1172,20 +1135,17 @@ class MainActivity : AppCompatActivity() {
         secondsText.setTextColor(c["accent"]!!)
         nextPrayerText.setTextColor(c["text"]!!)
         nextPrayerText.background = GradientDrawable().apply {
-            setColor(c["card"]!!)
-            cornerRadius = 28f
-            setStroke(2, c["border"]!!)
+            setColor(c["card"]!!); cornerRadius = 28f; setStroke(2, c["border"]!!)
         }
         bannerText.setTextColor(c["accent"]!!)
         bannerText.background = GradientDrawable().apply {
-            setColor(c["card"]!!)
-            cornerRadius = 14f
-            setStroke(2, c["border"]!!)
+            setColor(c["card"]!!); cornerRadius = 14f; setStroke(2, c["border"]!!)
         }
         statusText.setTextColor(c["text"]!!)
         overlayTitle.setTextColor(Color.WHITE)
         overlayText.setTextColor(Color.WHITE)
         overlaySubText.setTextColor(Color.parseColor("#CBD5E1"))
+        durationsSummary.setTextColor(c["text"]!!)
 
         val city = (prefs.getString("wilaya", "alger") ?: "alger")
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
@@ -1225,9 +1185,147 @@ class MainActivity : AppCompatActivity() {
         }
         return try {
             assets.open("logos/$filename").use { BitmapFactory.decodeStream(it) }
-        } catch (_: Exception) {
-            null
+        } catch (_: Exception) { null }
+    }
+
+    // ============ ÉCRAN DURÉES ============
+
+    private fun durationSummaryText(): String {
+        val p = listOf(
+            tr("Logo Adhan", "شعار الأذان", "Adhan logo") to phaseDurationSec("adhan_logo", 90),
+            tr("Doua Adhan", "دعاء الأذان", "Adhan doua") to phaseDurationSec("adhan_doua", 120),
+            tr("Téléphone", "الهاتف", "Phone") to phaseDurationSec("phone_reminder", 60),
+            tr("Chrono Iqamah", "عد الإقامة", "Iqamah chrono") to phaseDurationSec("iqamah_countdown", 120),
+            tr("Salat logo", "شعار الصلاة", "Salat logo") to phaseDurationSec("salat_logo", 420),
+            tr("Doua/item", "ذكر/عنصر", "Doua/item") to phaseDurationSec("after_salat_item", afterSalatDefaultSec)
+        )
+        val i = listOf("fajr", "dohr", "asr", "maghrib", "icha").map {
+            "${it.uppercase(Locale.US)} +${iqamahOffset(it, if (it == "fajr") 20 else if (it == "maghrib") 5 else 10)}${tr("m", "د", "m")}"
         }
+        val sb = StringBuilder()
+        sb.append(tr("Phases (sec) : ", "المراحل (ثانية): ", "Phases (sec): "))
+        sb.append(p.joinToString(" • ") { "${it.first}=${it.second}" })
+        sb.append("\n")
+        sb.append(tr("Iqamah (min) : ", "الإقامة (دقيقة): ", "Iqamah (min): "))
+        sb.append(i.joinToString(" • "))
+        return sb.toString()
+    }
+
+    private fun showDurationsScreen() {
+        durationsEditing = false
+        durationsEditBtn.text = tr("✏️ Modifier", "✏️ تعديل", "✏️ Edit")
+        durationsSummary.text = durationSummaryText()
+        durationsEditHost.removeAllViews()
+        durationsContainer.visibility = View.VISIBLE
+        mainBg.visibility = View.GONE
+    }
+
+    private fun toggleDurationsEditing() {
+        durationsEditing = !durationsEditing
+        if (durationsEditing) {
+            durationsEditBtn.text = tr("✔ Enregistrer", "✔ حفظ", "✔ Save")
+            durationsSummary.visibility = View.GONE
+            durationsEditHost.removeAllViews()
+            phaseEdits.clear()
+            iqamahEdits.clear()
+
+            val phaseDefs = listOf(
+                Triple("adhan_logo", tr("Logo Adhan", "شعار الأذان", "Adhan logo"), 90),
+                Triple("adhan_doua", tr("Doua Adhan", "دعاء الأذان", "Adhan doua"), 120),
+                Triple("phone_reminder", tr("Téléphone", "الهاتف", "Phone"), 60),
+                Triple("iqamah_countdown", tr("Chrono Iqamah", "عد الإقامة", "Iqamah chrono"), 120),
+                Triple("salat_logo", tr("Salat logo", "شعار الصلاة", "Salat logo"), 420),
+                Triple("after_salat_item", tr("Doua/item", "ذكر/عنصر", "Doua/item"), 15)
+            )
+            for ((k, lbl, def) in phaseDefs) {
+                durationsEditHost.addView(buildStepperRow(lbl, phaseDurationSec(k, def), 5, 3600) { newVal ->
+                    phaseEdits[k]?.setText(newVal.toString())
+                }.also { row ->
+                    val et = (row.tag as? EditText) ?: return@also
+                    phaseEdits[k] = et
+                })
+            }
+
+            val iqDefaults = mapOf("fajr" to 20, "dohr" to 10, "asr" to 10, "maghrib" to 5, "icha" to 10)
+            for ((k, def) in iqDefaults) {
+                durationsEditHost.addView(buildStepperRow("Iqamah ${k.uppercase(Locale.US)}", iqamahOffset(k, def), 0, 90) { newVal ->
+                    iqamahEdits[k]?.setText(newVal.toString())
+                }.also { row ->
+                    val et = (row.tag as? EditText) ?: return@also
+                    iqamahEdits[k] = et
+                })
+            }
+        } else {
+            // Enregistrer
+            val editor = prefs.edit()
+            for ((k, et) in phaseEdits) {
+                val v = normalizeDigits(et.text.toString()).trim().toIntOrNull() ?: 15
+                editor.putInt("phase_$k", v.coerceIn(5, 3600))
+            }
+            for ((k, et) in iqamahEdits) {
+                val v = normalizeDigits(et.text.toString()).trim().toIntOrNull() ?: 10
+                editor.putInt("iqamah_$k", v.coerceIn(0, 90))
+            }
+            editor.apply()
+            writeBackupJson()
+            lastCompletedCycleKey = ""
+            durationsEditBtn.text = tr("✏️ Modifier", "✏️ تعديل", "✏️ Edit")
+            durationsSummary.visibility = View.VISIBLE
+            durationsSummary.text = durationSummaryText()
+            durationsEditHost.removeAllViews()
+            lastMinuteRendered = ""
+            updateClockAndPrayers()
+        }
+    }
+
+    private fun buildStepperRow(label: String, initial: Int, min: Int, max: Int, onChanged: (Int) -> Unit): LinearLayout {
+        val c = themeColors()
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 6, 0, 6)
+        }
+        val tv = TextView(this).apply {
+            text = label
+            textSize = sp(16f)
+            setTextColor(c["text"]!!)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val minus = Button(this).apply {
+            text = "−"
+            textSize = sp(18f)
+            layoutParams = LinearLayout.LayoutParams(64, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnClickListener {
+                val cur = normalizeDigits((row.tag as? EditText)?.text?.toString() ?: "0").toIntOrNull() ?: 0
+                val nv = (cur - 1).coerceIn(min, max)
+                (row.tag as? EditText)?.setText(nv.toString())
+                onChanged(nv)
+            }
+        }
+        val et = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(initial.toString())
+            textSize = sp(16f)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(120, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        val plus = Button(this).apply {
+            text = "+"
+            textSize = sp(18f)
+            layoutParams = LinearLayout.LayoutParams(64, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnClickListener {
+                val cur = normalizeDigits((row.tag as? EditText)?.text?.toString() ?: "0").toIntOrNull() ?: 0
+                val nv = (cur + 1).coerceIn(min, max)
+                (row.tag as? EditText)?.setText(nv.toString())
+                onChanged(nv)
+            }
+        }
+        row.tag = et
+        row.addView(tv)
+        row.addView(minus)
+        row.addView(et)
+        row.addView(plus)
+        return row
     }
 
     // ============ CROSSFADE DOUA ============
@@ -1253,14 +1351,10 @@ class MainActivity : AppCompatActivity() {
     private fun setBannerTextAnimated(newText: String) {
         if (bannerText.text.toString() == newText) return
         bannerText.animate().cancel()
-        bannerText.animate()
-            .alpha(0f)
-            .setDuration(300L)
-            .withEndAction {
-                bannerText.text = newText
-                bannerText.animate().alpha(1f).setDuration(400L).start()
-            }
-            .start()
+        bannerText.animate().alpha(0f).setDuration(300L).withEndAction {
+            bannerText.text = newText
+            bannerText.animate().alpha(1f).setDuration(400L).start()
+        }.start()
     }
 
     // ============ OVERLAY ============
@@ -1280,27 +1374,22 @@ class MainActivity : AppCompatActivity() {
     private fun epochForTodayTime(baseDayEpochMs: Long, hhmm: String): Long? {
         val mins = parseTimeToMinutes(hhmm) ?: return null
         val dayStart = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }.format(Date(baseDayEpochMs))
-        val parsed = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { timeZone = tz }
-            .parse("$dayStart ${String.format(Locale.US, "%02d:%02d", mins / 60, mins % 60)}")
-        return parsed?.time
+        return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { timeZone = tz }
+            .parse("$dayStart ${String.format(Locale.US, "%02d:%02d", mins / 60, mins % 60)}")?.time
     }
 
     private fun showOverlayWithFade() {
         if (overlayContainer.visibility != View.VISIBLE) {
-            overlayContainer.alpha = 0f
-            overlayContainer.visibility = View.VISIBLE
+            overlayContainer.alpha = 0f; overlayContainer.visibility = View.VISIBLE
             overlayContainer.animate().alpha(1f).setDuration(250L).start()
-        } else if (overlayContainer.alpha < 1f) {
-            overlayContainer.alpha = 1f
-        }
+        } else if (overlayContainer.alpha < 1f) overlayContainer.alpha = 1f
         mainBg.visibility = View.INVISIBLE
     }
 
     private fun hideOverlay() {
         if (overlayContainer.visibility != View.GONE) {
             overlayContainer.animate().cancel()
-            overlayContainer.alpha = 0f
-            overlayContainer.visibility = View.GONE
+            overlayContainer.alpha = 0f; overlayContainer.visibility = View.GONE
         }
         mainBg.visibility = View.VISIBLE
     }
@@ -1308,40 +1397,27 @@ class MainActivity : AppCompatActivity() {
     private fun renderOverlayPrayerBar(prayers: List<Triple<String, String, String>>, activeKey: String) {
         val fiveKeys = listOf("fajr", "dohr", "asr", "maghrib", "icha")
         val fivePrayers = fiveKeys.mapNotNull { key -> prayers.firstOrNull { it.first == key } }.reversed()
-
         overlayPrayerBar.removeAllViews()
         overlayPrayerBar.visibility = View.VISIBLE
-
         for (p in fivePrayers) {
             val isActive = p.first == activeKey
             val pill = TextView(this).apply {
                 text = normalizeDigits(p.third)
-                textSize = sp(24f)
-                setTypeface(typeface, Typeface.BOLD)
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
+                textSize = sp(24f); setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER; setTextColor(Color.WHITE)
                 setPadding(18, 10, 18, 10)
-                if (isActive) {
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#2563EB"))
-                        cornerRadius = 18f
-                    }
-                } else {
-                    background = null
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    1f
-                ).apply { setMargins(8, 0, 8, 0) }
+                if (isActive) background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#2563EB")); cornerRadius = 18f
+                } else background = null
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { setMargins(8, 0, 8, 0) }
             }
             overlayPrayerBar.addView(pill)
         }
     }
 
     private fun updatePrayerOverlay(
-        nowMs: Long,
-        currentHhmm: String,
+        nowMs: Long, currentHhmm: String,
         prayers: List<Triple<String, String, String>>,
         defaultsIqamah: Map<String, Int>
     ) {
@@ -1353,18 +1429,14 @@ class MainActivity : AppCompatActivity() {
         val d4Countdown = phaseDurationSec("iqamah_countdown", 120)
         val d5Salat = phaseDurationSec("salat_logo", 420)
         val d6PerDoua = phaseDurationSec("after_salat_item", afterSalatDefaultSec)
-
         val arrAfter = afterSalatArray
         val afterCount = arrAfter?.length() ?: 0
         val d6Total = if (afterCount > 0) afterCount * d6PerDoua else d6PerDoua
-
         val dayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }.format(Date(nowMs))
 
         var matchedPhase: PrayerPhase = PrayerPhase.NONE
-        var matchedKey = ""
-        var matchedLabel = ""
-        var matchedAdhanMs = 0L
-        var matchedIqamahMs = 0L
+        var matchedKey = ""; var matchedLabel = ""
+        var matchedAdhanMs = 0L; var matchedIqamahMs = 0L
 
         for (i in adhanKeys.indices) {
             val key = adhanKeys[i]
@@ -1373,14 +1445,12 @@ class MainActivity : AppCompatActivity() {
             val iqamahMs = adhanMs + iqamahOffset(key, defaultsIqamah[key] ?: 10) * 60_000L
             val cycleId = "$dayKey-$key"
             if (cycleId == lastCompletedCycleKey) continue
-
             val end1 = adhanMs + d1 * 1000L
             val end2 = end1 + d2 * 1000L
             val end3 = end2 + d3 * 1000L
             val start4 = iqamahMs - d4Countdown * 1000L
             val end5 = iqamahMs + d5Salat * 1000L
             val end6 = end5 + d6Total * 1000L
-
             when {
                 nowMs in (adhanMs - d0 * 1000L) until adhanMs -> matchedPhase = PrayerPhase.PRE_ADHAN
                 nowMs in adhanMs until end1 -> matchedPhase = PrayerPhase.ADHAN_LOGO
@@ -1391,12 +1461,9 @@ class MainActivity : AppCompatActivity() {
                 nowMs in end5 until end6 -> matchedPhase = PrayerPhase.AFTER_SALAT_DOUAS
                 nowMs >= end6 && nowMs < end6 + 10_000L -> lastCompletedCycleKey = cycleId
             }
-
             if (matchedPhase != PrayerPhase.NONE) {
-                matchedKey = key
-                matchedLabel = pTriple.second
-                matchedAdhanMs = adhanMs
-                matchedIqamahMs = iqamahMs
+                matchedKey = key; matchedLabel = pTriple.second
+                matchedAdhanMs = adhanMs; matchedIqamahMs = iqamahMs
                 break
             }
         }
@@ -1406,7 +1473,6 @@ class MainActivity : AppCompatActivity() {
             activePrayerKey = ""
             return
         }
-
         activePrayerKey = matchedKey
         activePrayerLabel = matchedLabel
         activeAdhanEpochMs = matchedAdhanMs
@@ -1421,18 +1487,13 @@ class MainActivity : AppCompatActivity() {
                 overlayPrayerBar.visibility = View.VISIBLE
                 overlaySubText.visibility = View.VISIBLE
                 overlaySubText.textSize = sp(24f)
-                overlayTitle.text = tr(
-                    "Adhan $matchedLabel dans :",
-                    "أذان $matchedLabel بعد:",
-                    "$matchedLabel Adhan in:"
-                )
+                overlayTitle.text = tr("Adhan $matchedLabel dans :", "أذان $matchedLabel بعد:", "$matchedLabel Adhan in:")
                 val remSec = ((matchedAdhanMs - nowMs) / 1000L).coerceAtLeast(0L)
                 overlayText.textSize = sp(136f)
                 overlayText.text = formatMmSs(remSec)
                 overlaySubText.text = normalizeDigits(currentHhmm)
                 renderOverlayPrayerBar(prayers, matchedKey)
             }
-
             PrayerPhase.ADHAN_LOGO -> {
                 overlayImage.visibility = View.GONE
                 overlayTitle.text = tr("Adhan $matchedLabel", "أذان $matchedLabel", "Adhan $matchedLabel")
@@ -1443,7 +1504,6 @@ class MainActivity : AppCompatActivity() {
                 overlaySubText.text = normalizeDigits(currentHhmm)
                 renderOverlayPrayerBar(prayers, matchedKey)
             }
-
             PrayerPhase.ADHAN_DOUA -> {
                 overlayImage.visibility = View.GONE
                 overlayPrayerBar.visibility = View.GONE
@@ -1454,13 +1514,8 @@ class MainActivity : AppCompatActivity() {
                 overlayText.text = "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ وَالصَّلَاةِ الْقَائِمَةِ آتِ مُحَمَّداً الْوَسِيلَةَ وَالْفَضِيلَةَ"
                 val iqamahSec = ((activeIqamahEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
                 val iqamahClock = formatMmSs(iqamahSec)
-                overlaySubText.text = tr(
-                    "Iqamah dans $iqamahClock",
-                    "الإقامة بعد $iqamahClock",
-                    "Iqamah in $iqamahClock"
-                )
+                overlaySubText.text = tr("Iqamah dans $iqamahClock", "الإقامة بعد $iqamahClock", "Iqamah in $iqamahClock")
             }
-
             PrayerPhase.PHONE_REMINDER -> {
                 overlayImage.visibility = View.GONE
                 overlayPrayerBar.visibility = View.GONE
@@ -1470,14 +1525,9 @@ class MainActivity : AppCompatActivity() {
                 overlaySubText.text = ""
                 overlaySubText.visibility = View.GONE
             }
-
             PrayerPhase.IQAMAH_COUNTDOWN -> {
                 overlayImage.visibility = View.GONE
-                overlayTitle.text = tr(
-                    "Iqamah $matchedLabel dans :",
-                    "إقامة صلاة $matchedLabel بعد :",
-                    "$matchedLabel Iqamah in :"
-                )
+                overlayTitle.text = tr("Iqamah $matchedLabel dans :", "إقامة صلاة $matchedLabel بعد :", "$matchedLabel Iqamah in :")
                 val remSec = ((activeIqamahEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
                 overlayText.textSize = sp(136f)
                 overlayText.text = formatMmSs(remSec)
@@ -1485,7 +1535,6 @@ class MainActivity : AppCompatActivity() {
                 overlaySubText.visibility = View.GONE
                 renderOverlayPrayerBar(prayers, matchedKey)
             }
-
             PrayerPhase.SALAT_LOGO -> {
                 overlayPrayerBar.visibility = View.GONE
                 overlaySubText.visibility = View.VISIBLE
@@ -1504,7 +1553,6 @@ class MainActivity : AppCompatActivity() {
                 val remSec = ((activeIqamahEpochMs + d5Salat * 1000L - nowMs) / 1000L).coerceAtLeast(0L)
                 overlaySubText.text = formatMmSs(remSec)
             }
-
             PrayerPhase.AFTER_SALAT_DOUAS -> {
                 overlayImage.visibility = View.GONE
                 overlayPrayerBar.visibility = View.GONE
@@ -1529,7 +1577,6 @@ class MainActivity : AppCompatActivity() {
                 overlayText.text = ar
                 overlaySubText.text = if (sub.isNotEmpty()) "$sub  •  ${normalizeDigits("${idx + 1}/$afterCount")}" else normalizeDigits("${idx + 1}/$afterCount")
             }
-
             PrayerPhase.NONE -> Unit
         }
     }
@@ -1549,9 +1596,7 @@ class MainActivity : AppCompatActivity() {
             fallbackStartEpochMs + (elapsed - bootRefMs)
         } else {
             fallbackStartEpochMs = 0L
-            if (systemNowMs > 1_700_000_000_000L) {
-                prefs.edit().putLong("last_known_epoch_ms", systemNowMs).apply()
-            }
+            if (systemNowMs > 1_700_000_000_000L) prefs.edit().putLong("last_known_epoch_ms", systemNowMs).apply()
             systemNowMs
         }
 
@@ -1561,25 +1606,19 @@ class MainActivity : AppCompatActivity() {
             val candidate = baseMs + manualOffsetMin * 60_000L
             val minFloor = startOfDayEpochMs(baseMs)
             if (candidate < minFloor) minFloor else candidate
-        } else {
-            baseMs
-        }
+        } else baseMs
 
         val now = Date(effectiveMs)
         val hhmm = normalizeDigits(SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }.format(now))
         val ss = normalizeDigits(SimpleDateFormat(":ss", Locale.US).apply { timeZone = tz }.format(now))
-
         clockText.text = hhmm
         secondsText.text = ss
 
         val isoDate = normalizeDigits(SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }.format(now))
         val dateLocale = when (langCode()) {
-            "ar" -> Locale("ar")
-            "en" -> Locale.ENGLISH
-            else -> Locale.FRENCH
+            "ar" -> Locale("ar"); "en" -> Locale.ENGLISH; else -> Locale.FRENCH
         }
         val displayDate = normalizeDigits(SimpleDateFormat("EEEE d MMMM yyyy", dateLocale).apply { timeZone = tz }.format(now))
-
         mosqueText.text = prefs.getString("mosque_name", getString(R.string.default_mosque_name))
         dateText.text = displayDate
 
@@ -1588,33 +1627,23 @@ class MainActivity : AppCompatActivity() {
         if (days != null) {
             for (i in 0 until days.length()) {
                 val item = days.optJSONObject(i)
-                if (item != null && item.optString("date") == isoDate) {
-                    matchedDay = item
-                    break
-                }
+                if (item != null && item.optString("date") == isoDate) { matchedDay = item; break }
             }
         }
 
-        // Fond dynamique
         if (prefs.getBoolean("dynamic_bg_enabled", false)) {
-            val key = hijriOccasionKey(matchedDay) + "|" + dayPeriodKey(Calendar.getInstance(tz).apply { timeInMillis = effectiveMs }.get(Calendar.HOUR_OF_DAY))
-            if (key != lastDynamicBgKey) {
-                lastDynamicBgKey = key
-                applyBackground(dynamic = true)
-            }
+            val key = hijriOccasionKey(matchedDay) + "|" +
+                dayPeriodKey(Calendar.getInstance(tz).apply { timeInMillis = effectiveMs }.get(Calendar.HOUR_OF_DAY))
+            if (key != lastDynamicBgKey) { lastDynamicBgKey = key; applyBackground(dynamic = true) }
         }
 
         val missingDateMsg = if (matchedDay == null) {
-            normalizeDigits(
-                tr(
-                    "${getString(R.string.missing_schedule_date)} ($isoDate)",
-                    "لا توجد مواقيت لـ $isoDate في Times-1448.json",
-                    "No schedule found for $isoDate in Times-1448.json"
-                )
-            )
-        } else {
-            ""
-        }
+            normalizeDigits(tr(
+                "${getString(R.string.missing_schedule_date)} ($isoDate)",
+                "لا توجد مواقيت لـ $isoDate في Times-1448.json",
+                "No schedule found for $isoDate in Times-1448.json"
+            ))
+        } else ""
 
         alertText.text = when {
             regressed -> tr(getString(R.string.clock_regression_alert), "تنبيه الساعة: تم رصد تاريخ سابق (وضع احتياطي)", "CLOCK ALERT: earlier system date detected (fallback mode)")
@@ -1645,41 +1674,21 @@ class MainActivity : AppCompatActivity() {
         if (hhmm == lastMinuteRendered && displayHost.childCount > 0) return
         lastMinuteRendered = hhmm
 
-        val hijriLabel = buildHijriLabel(matchedDay)
-        hijriText.text = hijriLabel
+        hijriText.text = buildHijriLabel(matchedDay)
 
         val nowMin = parseTimeToMinutes(hhmm) ?: 0
-        var nextIdx = -1
-        var diffMin = -1
+        var nextIdx = -1; var diffMin = -1
         for (i in prayers.indices) {
             val pMin = parseTimeToMinutes(prayers[i].third) ?: continue
-            if (pMin > nowMin) {
-                nextIdx = i
-                diffMin = pMin - nowMin
-                break
-            }
+            if (pMin > nowMin) { nextIdx = i; diffMin = pMin - nowMin; break }
         }
 
         nextPrayerText.text = normalizeDigits(
             if (nextIdx != -1) {
-                val h = diffMin / 60
-                val m = diffMin % 60
-                if (h == 0) {
-                    tr(
-                        "${prayers[nextIdx].second} dans $m min",
-                        "${prayers[nextIdx].second} بعد $m د",
-                        "${prayers[nextIdx].second} in ${m}m"
-                    )
-                } else {
-                    tr(
-                        "${prayers[nextIdx].second} dans ${h} h ${m} m",
-                        "${prayers[nextIdx].second} بعد ${h} س و ${m} د",
-                        "${prayers[nextIdx].second} in ${h}h ${m}m"
-                    )
-                }
-            } else {
-                tr(getString(R.string.next_prayer_tomorrow), "الصلاة القادمة: الفجر غداً", "Next prayer: Fajr tomorrow")
-            }
+                val h = diffMin / 60; val m = diffMin % 60
+                if (h == 0) tr("${prayers[nextIdx].second} dans $m min", "${prayers[nextIdx].second} بعد $m د", "${prayers[nextIdx].second} in ${m}m")
+                else tr("${prayers[nextIdx].second} dans ${h} h ${m} m", "${prayers[nextIdx].second} بعد ${h} س و ${m} د", "${prayers[nextIdx].second} in ${h}h ${m}m")
+            } else tr(getString(R.string.next_prayer_tomorrow), "الصلاة القادمة: الفجر غداً", "Next prayer: Fajr tomorrow")
         )
 
         renderDisplayMode(prayers, nextIdx, defaultsIqamah)
@@ -1687,14 +1696,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildHijriLabel(day: JSONObject?): String {
         if (day == null) return formatHijriFallback()
-
         val existing = when (langCode()) {
             "ar" -> day.optString("hijri_label_ar", "")
             "en" -> day.optString("hijri_label_en", "")
             else -> day.optString("hijri_label_fr", "")
         }
         if (existing.isNotBlank()) return normalizeDigits(existing)
-
         val dayNum = day.optInt("hijri_day", 0)
         val monthAr = day.optString("hijri_month_ar", "")
         val monthEn = day.optString("hijri_month_en", "")
@@ -1705,10 +1712,8 @@ class MainActivity : AppCompatActivity() {
                 else -> normalizeDigits("$dayNum $monthAr 1448")
             }
         }
-
         val hijriIso = day.optString("hijri", "")
         if (hijriIso.isNotBlank()) return normalizeDigits(hijriIso)
-
         return formatHijriFallback()
     }
 
@@ -1723,40 +1728,27 @@ class MainActivity : AppCompatActivity() {
     private fun renderDisplayMode(prayers: List<Triple<String, String, String>>, nextIdx: Int, defaultsIqamah: Map<String, Int>) {
         val c = themeColors()
         val mode = prefs.getString("display_mode", "Cartes") ?: "Cartes"
-
         if (displayHost.childCount > 0) {
             displayHost.animate().cancel()
-            displayHost.animate()
-                .alpha(0f)
-                .setDuration(200L)
-                .withEndAction {
-                    displayHost.removeAllViews()
-                    buildDisplayModeContent(prayers, nextIdx, defaultsIqamah, c, mode)
-                    displayHost.alpha = 0f
-                    displayHost.animate().alpha(1f).setDuration(300L).start()
-                }
-                .start()
-        } else {
-            buildDisplayModeContent(prayers, nextIdx, defaultsIqamah, c, mode)
-        }
+            displayHost.animate().alpha(0f).setDuration(200L).withEndAction {
+                displayHost.removeAllViews()
+                buildDisplayModeContent(prayers, nextIdx, defaultsIqamah, c, mode)
+                displayHost.alpha = 0f
+                displayHost.animate().alpha(1f).setDuration(300L).start()
+            }.start()
+        } else buildDisplayModeContent(prayers, nextIdx, defaultsIqamah, c, mode)
     }
 
     private fun buildDisplayModeContent(
-        prayers: List<Triple<String, String, String>>,
-        nextIdx: Int,
-        defaultsIqamah: Map<String, Int>,
-        c: Map<String, Int>,
-        mode: String
+        prayers: List<Triple<String, String, String>>, nextIdx: Int,
+        defaultsIqamah: Map<String, Int>, c: Map<String, Int>, mode: String
     ) {
         when (mode) {
             "TV Mosquée" -> {
                 val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
                     background = GradientDrawable().apply {
-                        setColor(c["card"]!!)
-                        cornerRadius = 16f
-                        setStroke(2, c["border"]!!)
+                        setColor(c["card"]!!); cornerRadius = 16f; setStroke(2, c["border"]!!)
                     }
                     setPadding(12, 16, 12, 16)
                 }
@@ -1764,35 +1756,26 @@ class MainActivity : AppCompatActivity() {
                     val key = prayers[i].first
                     val isNext = i == nextIdx
                     val col = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     }
                     col.addView(TextView(this).apply {
-                        text = prayers[i].second
-                        textSize = sp(14f)
-                        gravity = Gravity.CENTER
+                        text = prayers[i].second; textSize = sp(14f); gravity = Gravity.CENTER
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
                     })
                     col.addView(TextView(this).apply {
-                        text = normalizeDigits(prayers[i].third)
-                        textSize = sp(24f)
-                        gravity = Gravity.CENTER
-                        setTypeface(typeface, Typeface.BOLD)
+                        text = normalizeDigits(prayers[i].third); textSize = sp(24f)
+                        gravity = Gravity.CENTER; setTypeface(typeface, Typeface.BOLD)
                         setTextColor(if (isNext) c["accent"]!! else c["text"]!!)
                         setPadding(0, 4, 0, 0)
                     })
                     val iqBadge = formatIqamahBadge(key, defaultsIqamah)
-                    if (iqBadge.isNotEmpty()) {
-                        col.addView(TextView(this).apply {
-                            text = iqBadge
-                            textSize = sp(11f)
-                            gravity = Gravity.CENTER
-                            setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
-                            setPadding(0, 2, 0, 0)
-                        })
-                    }
+                    if (iqBadge.isNotEmpty()) col.addView(TextView(this).apply {
+                        text = iqBadge; textSize = sp(11f); gravity = Gravity.CENTER
+                        setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
+                        setPadding(0, 2, 0, 0)
+                    })
                     row.addView(col)
                 }
                 displayHost.addView(row)
@@ -1802,37 +1785,26 @@ class MainActivity : AppCompatActivity() {
                 val tableBox = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     background = GradientDrawable().apply {
-                        setColor(c["card"]!!)
-                        cornerRadius = 16f
-                        setStroke(2, c["border"]!!)
+                        setColor(c["card"]!!); cornerRadius = 16f; setStroke(2, c["border"]!!)
                     }
                     setPadding(20, 14, 20, 14)
                 }
                 val header = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    setPadding(8, 4, 8, 10)
+                    orientation = LinearLayout.HORIZONTAL; setPadding(8, 4, 8, 10)
                 }
                 header.addView(TextView(this).apply {
-                    text = tr("SALAH", "الصلاة", "PRAYER")
-                    textSize = sp(14f)
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(c["muted"]!!)
+                    text = tr("SALAH", "الصلاة", "PRAYER"); textSize = sp(14f)
+                    setTypeface(typeface, Typeface.BOLD); setTextColor(c["muted"]!!)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f)
                 })
                 header.addView(TextView(this).apply {
-                    text = tr("ADHAN", "الأذان", "ADHAN")
-                    textSize = sp(14f)
-                    gravity = Gravity.CENTER
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(c["muted"]!!)
+                    text = tr("ADHAN", "الأذان", "ADHAN"); textSize = sp(14f); gravity = Gravity.CENTER
+                    setTypeface(typeface, Typeface.BOLD); setTextColor(c["muted"]!!)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 header.addView(TextView(this).apply {
-                    text = tr("IQAMAH", "الإقامة", "IQAMAH")
-                    textSize = sp(14f)
-                    gravity = Gravity.END
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(c["muted"]!!)
+                    text = tr("IQAMAH", "الإقامة", "IQAMAH"); textSize = sp(14f); gravity = Gravity.END
+                    setTypeface(typeface, Typeface.BOLD); setTextColor(c["muted"]!!)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 tableBox.addView(header)
@@ -1841,120 +1813,78 @@ class MainActivity : AppCompatActivity() {
                     val key = prayers[i].first
                     val isNext = i == nextIdx
                     val row = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        setPadding(12, 10, 12, 10)
-                        if (isNext) {
-                            background = GradientDrawable().apply {
-                                setColor(c["bg"]!!)
-                                cornerRadius = 10f
-                                setStroke(3, c["accent"]!!)
-                            }
+                        orientation = LinearLayout.HORIZONTAL; setPadding(12, 10, 12, 10)
+                        if (isNext) background = GradientDrawable().apply {
+                            setColor(c["bg"]!!); cornerRadius = 10f; setStroke(3, c["accent"]!!)
                         }
                     }
                     val colorRow = if (isNext) c["accent"]!! else c["text"]!!
                     row.addView(TextView(this).apply {
-                        text = prayers[i].second
-                        textSize = sp(18f)
-                        setTypeface(typeface, Typeface.BOLD)
-                        setTextColor(colorRow)
+                        text = prayers[i].second; textSize = sp(18f)
+                        setTypeface(typeface, Typeface.BOLD); setTextColor(colorRow)
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f)
                     })
                     row.addView(TextView(this).apply {
-                        text = normalizeDigits(prayers[i].third)
-                        textSize = sp(18f)
-                        gravity = Gravity.CENTER
-                        setTypeface(typeface, Typeface.BOLD)
-                        setTextColor(colorRow)
+                        text = normalizeDigits(prayers[i].third); textSize = sp(18f); gravity = Gravity.CENTER
+                        setTypeface(typeface, Typeface.BOLD); setTextColor(colorRow)
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     })
-                    val iqamahText = if (key == "chourouq") {
-                        "—"
-                    } else {
+                    val iqamahText = if (key == "chourouq") "—" else {
                         val adhan = prayers[i].third
                         if (adhan == "--:--") "—" else normalizeDigits(addMinutes(adhan, iqamahOffset(key, defaultsIqamah[key] ?: 10)))
                     }
                     row.addView(TextView(this).apply {
-                        text = iqamahText
-                        textSize = sp(18f)
-                        gravity = Gravity.END
+                        text = iqamahText; textSize = sp(18f); gravity = Gravity.END
                         setTextColor(if (isNext) c["accent"]!! else c["muted"]!!)
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     })
                     tableBox.addView(row)
-                    if (i < prayers.lastIndex) {
-                        tableBox.addView(View(this).apply {
-                            setBackgroundColor(c["border"]!!)
-                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
-                        })
-                    }
+                    if (i < prayers.lastIndex) tableBox.addView(View(this).apply {
+                        setBackgroundColor(c["border"]!!)
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
+                    })
                 }
                 displayHost.addView(tableBox)
             }
 
             else -> {
                 val cardsRow = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
                 }
-
                 val cardHeightPx = (118 * resources.displayMetrics.density).toInt()
                 val badgeReservePx = (18 * resources.displayMetrics.density).toInt()
-
                 for (i in prayers.indices) {
                     val key = prayers[i].first
                     val isNext = i == nextIdx
                     val bg = GradientDrawable().apply {
-                        if (isNext) {
-                            setColor(c["accent"]!!)
-                            cornerRadius = 18f
-                        } else {
-                            setColor(c["card"]!!)
-                            cornerRadius = 18f
-                            setStroke(2, c["border"]!!)
-                        }
+                        if (isNext) { setColor(c["accent"]!!); cornerRadius = 18f }
+                        else { setColor(c["card"]!!); cornerRadius = 18f; setStroke(2, c["border"]!!) }
                     }
                     val card = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        background = bg
-                        setPadding(12, 14, 12, 12)
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                        background = bg; setPadding(12, 14, 12, 12)
                         minimumHeight = cardHeightPx
-                        layoutParams = LinearLayout.LayoutParams(0, cardHeightPx, 1f).apply {
-                            setMargins(6, 0, 6, 0)
-                        }
+                        layoutParams = LinearLayout.LayoutParams(0, cardHeightPx, 1f).apply { setMargins(6, 0, 6, 0) }
                     }
                     card.addView(TextView(this).apply {
-                        text = prayers[i].second
-                        textSize = sp(15f)
-                        gravity = Gravity.CENTER
+                        text = prayers[i].second; textSize = sp(15f); gravity = Gravity.CENTER
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(if (isNext) Color.BLACK else c["muted"]!!)
                     })
                     card.addView(TextView(this).apply {
-                        text = normalizeDigits(prayers[i].third)
-                        textSize = sp(24f)
-                        gravity = Gravity.CENTER
+                        text = normalizeDigits(prayers[i].third); textSize = sp(24f); gravity = Gravity.CENTER
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(if (isNext) Color.BLACK else c["text"]!!)
                         setPadding(0, 6, 0, 0)
                     })
                     val iqBadge = formatIqamahBadge(key, defaultsIqamah)
-                    if (iqBadge.isNotEmpty()) {
-                        card.addView(TextView(this).apply {
-                            text = iqBadge
-                            textSize = sp(11f)
-                            gravity = Gravity.CENTER
-                            setTextColor(if (isNext) Color.BLACK else c["muted"]!!)
-                            setPadding(0, 3, 0, 0)
-                        })
-                    } else {
-                        card.addView(View(this).apply {
-                            layoutParams = LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.MATCH_PARENT,
-                                badgeReservePx
-                            )
-                        })
-                    }
+                    if (iqBadge.isNotEmpty()) card.addView(TextView(this).apply {
+                        text = iqBadge; textSize = sp(11f); gravity = Gravity.CENTER
+                        setTextColor(if (isNext) Color.BLACK else c["muted"]!!)
+                        setPadding(0, 3, 0, 0)
+                    }) else card.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, badgeReservePx)
+                    })
                     cardsRow.addView(card)
                 }
                 displayHost.addView(cardsRow)
@@ -1969,7 +1899,7 @@ class MainActivity : AppCompatActivity() {
         return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
 
-    // ============ PARAMÈTRES ============
+    // ============ PARAMÈTRES (simplifié : pre_adhan + reset + autres) ============
 
     private fun showSettingsDialog() {
         val layout = LinearLayout(this).apply {
@@ -1983,11 +1913,7 @@ class MainActivity : AppCompatActivity() {
         val readyApk = pendingApkFile
         if (readyApk != null && readyApk.exists() && readyApk.length() > 0L) {
             layout.addView(Button(this).apply {
-                text = tr(
-                    "Installer MAJ v$pendingApkVersion",
-                    "تثبيت التحديث v$pendingApkVersion",
-                    "Install update v$pendingApkVersion"
-                )
+                text = tr("Installer MAJ v$pendingApkVersion", "تثبيت التحديث v$pendingApkVersion", "Install update v$pendingApkVersion")
                 setOnClickListener { triggerManualApkInstall(readyApk) }
             })
         }
@@ -2005,8 +1931,7 @@ class MainActivity : AppCompatActivity() {
         val currentWilaya = (prefs.getString("wilaya", "alger") ?: "alger").lowercase(Locale.US)
         layout.addView(TextView(this).apply {
             text = tr(getString(R.string.settings_wilaya_25), "المدينة / الولاية (25 ولاية):", "City / Wilaya (25 cities):")
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 12, 0, 4)
+            setTypeface(typeface, Typeface.BOLD); setPadding(0, 12, 0, 4)
         })
         val wilayaSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, wilayas)
@@ -2018,8 +1943,7 @@ class MainActivity : AppCompatActivity() {
         val currentBg = prefs.getString("bg_file", "none") ?: "none"
         layout.addView(TextView(this).apply {
             text = tr(getString(R.string.settings_background_black), "خلفية الشاشة (الافتراضي: أسود):", "Background (default: Black):")
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 12, 0, 4)
+            setTypeface(typeface, Typeface.BOLD); setPadding(0, 12, 0, 4)
         })
         val bgSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, backgrounds)
@@ -2028,19 +1952,14 @@ class MainActivity : AppCompatActivity() {
         layout.addView(bgSpinner)
 
         val dynamicBgCheck = CheckBox(this).apply {
-            text = tr(
-                "Fond dynamique (occasion + période)",
-                "خلفية ديناميكية (مناسبة + وقت)",
-                "Dynamic background (occasion + period)"
-            )
+            text = tr("Fond dynamique (occasion + période)", "خلفية ديناميكية (مناسبة + وقت)", "Dynamic background (occasion + period)")
             isChecked = prefs.getBoolean("dynamic_bg_enabled", false)
         }
         layout.addView(dynamicBgCheck)
 
         layout.addView(TextView(this).apply {
             text = tr(getString(R.string.settings_hijri_size), "حجم خط التاريخ الهجري (sp):", "Hijri font size (sp):")
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 12, 0, 4)
+            setTypeface(typeface, Typeface.BOLD); setPadding(0, 12, 0, 4)
         })
         val hijriSizeInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
@@ -2050,8 +1969,7 @@ class MainActivity : AppCompatActivity() {
 
         layout.addView(TextView(this).apply {
             text = tr("Échelle de police (0.7 - 1.4):", "مقياس الخط (0.7 - 1.4):", "Font scale (0.7 - 1.4):")
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 12, 0, 4)
+            setTypeface(typeface, Typeface.BOLD); setPadding(0, 12, 0, 4)
         })
         val fontScaleInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -2080,8 +1998,7 @@ class MainActivity : AppCompatActivity() {
                 DatePickerDialog(this@MainActivity, { _, y, m, d ->
                     TimePickerDialog(this@MainActivity, { _, h, min ->
                         val picked = Calendar.getInstance(tz).apply {
-                            set(y, m, d, h, min, 0)
-                            set(Calendar.MILLISECOND, 0)
+                            set(y, m, d, h, min, 0); set(Calendar.MILLISECOND, 0)
                         }.timeInMillis
                         if (picked < nowFloor) {
                             Toast.makeText(this@MainActivity, tr(getString(R.string.settings_min_date_today), "الحد الأدنى: اليوم", "Min date: today"), Toast.LENGTH_SHORT).show()
@@ -2134,54 +2051,43 @@ class MainActivity : AppCompatActivity() {
         }
         layout.addView(modeBtn)
 
+        // Settings : uniquement pre_adhan + reset (les autres durées sont dans l'écran Durées)
         layout.addView(TextView(this).apply {
-            text = tr(getString(R.string.settings_iqamah_minutes), "دقائق الإقامة:", "Iqamah minutes:")
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 14, 0, 4)
+            text = tr(getString(R.string.settings_phase_durations), "مدد (pre-adhan / reset):", "Durations (pre-adhan / reset):")
+            setTypeface(typeface, Typeface.BOLD); setPadding(0, 14, 0, 4)
         })
-        val iqamahDefaults = mapOf("fajr" to 20, "dohr" to 10, "asr" to 10, "maghrib" to 5, "icha" to 10)
-        val iqamahEdits = mutableMapOf<String, EditText>()
-        for ((k, def) in iqamahDefaults) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            row.addView(TextView(this).apply { text = k.uppercase(Locale.US); layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) })
-            val et = EditText(this).apply {
-                inputType = InputType.TYPE_CLASS_NUMBER
-                setText(normalizeDigits(iqamahOffset(k, def).toString()))
-                layoutParams = LinearLayout.LayoutParams(150, LinearLayout.LayoutParams.WRAP_CONTENT)
-            }
-            iqamahEdits[k] = et
-            row.addView(et)
-            layout.addView(row)
+        val preAdhanRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-
-        layout.addView(TextView(this).apply {
-            text = tr(getString(R.string.settings_phase_durations), "مدد المراحل (ثانية):", "Phase durations (seconds):")
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 14, 0, 4)
+        preAdhanRow.addView(TextView(this).apply {
+            text = "0. Pré-alerte Adhan (s)"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f)
         })
-        val phaseDefs = listOf(
-            Triple("pre_adhan", "0. Pré-alerte Adhan (600s)", 600),
-            Triple("adhan_logo", "1. Logo Adhan (90s)", 90),
-            Triple("adhan_doua", "2. Doua Adhan (120s)", 120),
-            Triple("phone_reminder", "3. Téléphone (60s)", 60),
-            Triple("iqamah_countdown", "4. Chrono Iqamah (120s)", 120),
-            Triple("salat_logo", "5. Salatlogo1 (420s)", 420),
-            Triple("after_salat_item", "6. Doua/item (15s)", 15)
-        )
-        val phaseEdits = mutableMapOf<String, EditText>()
-        for ((k, lbl, def) in phaseDefs) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            row.addView(TextView(this).apply { text = lbl; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f) })
-            val et = EditText(this).apply {
-                inputType = InputType.TYPE_CLASS_NUMBER
-                setText(normalizeDigits(phaseDurationSec(k, def).toString()))
-                layoutParams = LinearLayout.LayoutParams(150, LinearLayout.LayoutParams.WRAP_CONTENT)
-            }
-            phaseEdits[k] = et
-            row.addView(et)
-            layout.addView(row)
+        val preAdhanEdit = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(normalizeDigits(phaseDurationSec("pre_adhan", 600).toString()))
+            layoutParams = LinearLayout.LayoutParams(150, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
+        preAdhanRow.addView(preAdhanEdit)
+        layout.addView(preAdhanRow)
 
+        layout.addView(Button(this).apply {
+            text = tr("↺ Réinitialiser les durées", "↺ إعادة تعيين المدد", "↺ Reset durations")
+            setOnClickListener {
+                val ed = prefs.edit()
+                ed.remove("phase_pre_adhan")
+                for (k in listOf("adhan_logo", "adhan_doua", "phone_reminder", "iqamah_countdown", "salat_logo", "after_salat_item")) {
+                    ed.remove("phase_$k")
+                }
+                for (k in listOf("fajr", "dohr", "asr", "maghrib", "icha")) ed.remove("iqamah_$k")
+                ed.apply()
+                Toast.makeText(this@MainActivity, tr("Durées réinitialisées", "تمت إعادة تعيين المدد", "Durations reset"), Toast.LENGTH_SHORT).show()
+                lastCompletedCycleKey = ""
+                updateClockAndPrayers()
+            }
+        })
+
+        // Téléchargements / backup / update
         layout.addView(Button(this).apply {
             text = tr(getString(R.string.download_schedules), "تحميل Times-1448.json", "Download Times-1448.json")
             setOnClickListener { downloadSchedulesFromGitHub(silentIfOffline = false) }
@@ -2209,28 +2115,17 @@ class MainActivity : AppCompatActivity() {
             text = tr(getString(R.string.check_apk_update), "التحقق من تحديث التطبيق", "Check APK update")
             setOnClickListener { checkForUpdates(silentIfUpToDate = false) }
         })
-
         layout.addView(Button(this).apply {
-            text = tr(
-                "Autoriser stockage (Downloads)",
-                "السماح بالتخزين (التنزيلات)",
-                "Allow storage (Downloads)"
-            )
+            text = tr("Autoriser stockage (Downloads)", "السماح بالتخزين (التنزيلات)", "Allow storage (Downloads)")
             setOnClickListener {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    requestManageStoragePermission()
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) requestManageStoragePermission()
+                else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     ActivityCompat.requestPermissions(
                         this@MainActivity,
-                        arrayOf(
-                            Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                            Manifest.permission.READ_EXTERNAL_STORAGE
-                        ),
+                        arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE),
                         REQ_STORAGE
                     )
-                } else {
-                    Toast.makeText(this@MainActivity, tr("Déjà autorisé", "مسموح مسبقاً", "Already granted"), Toast.LENGTH_SHORT).show()
-                }
+                } else Toast.makeText(this@MainActivity, tr("Déjà autorisé", "مسموح مسبقاً", "Already granted"), Toast.LENGTH_SHORT).show()
             }
         })
 
@@ -2246,9 +2141,7 @@ class MainActivity : AppCompatActivity() {
                 val offsetMin: Long = if (manualCheck.isChecked) {
                     val clampedTarget = maxOf(chosenManualEpochMs, nowFloor)
                     ((clampedTarget - System.currentTimeMillis()) / 60_000L).coerceAtLeast(0L)
-                } else {
-                    0L
-                }
+                } else 0L
 
                 val editor = prefs.edit()
                     .putBoolean("settings_initialized", true)
@@ -2266,15 +2159,8 @@ class MainActivity : AppCompatActivity() {
                     .putString("theme", selectedTheme)
                     .putString("display_mode", selectedMode)
 
-                for ((k, et) in iqamahEdits) {
-                    val defVal: Int = iqamahDefaults[k] ?: 10
-                    val parsed: Int = normalizeDigits(et.text.toString()).trim().toIntOrNull() ?: defVal
-                    editor.putInt("iqamah_$k", parsed.coerceIn(0, 90))
-                }
-                for ((k, _, def) in phaseDefs) {
-                    val parsed: Int = normalizeDigits(phaseEdits[k]?.text?.toString().orEmpty()).trim().toIntOrNull() ?: def
-                    editor.putInt("phase_$k", parsed.coerceIn(5, 3600))
-                }
+                val preAdhanVal = normalizeDigits(preAdhanEdit.text.toString()).trim().toIntOrNull() ?: 600
+                editor.putInt("phase_pre_adhan", preAdhanVal.coerceIn(5, 3600))
                 editor.apply()
 
                 writeBackupJson()
@@ -2296,9 +2182,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun downloadSchedulesFromGitHub(silentIfOffline: Boolean) {
         val rawUrl = "https://raw.githubusercontent.com/gcomptedz/Dz_Mosquee/main/schedules/Times-1448.json"
-        if (!silentIfOffline) {
-            Toast.makeText(this, tr(getString(R.string.download_in_progress), "جاري التحميل...", "Downloading..."), Toast.LENGTH_SHORT).show()
-        }
+        if (!silentIfOffline) Toast.makeText(this, tr(getString(R.string.download_in_progress), "جاري التحميل...", "Downloading..."), Toast.LENGTH_SHORT).show()
         thread {
             try {
                 val conn = (URL(rawUrl).openConnection() as HttpURLConnection).apply { connectTimeout = 10000; readTimeout = 10000 }
@@ -2308,10 +2192,8 @@ class MainActivity : AppCompatActivity() {
                     if (parsed.optJSONArray("days") != null) {
                         downloadedScheduleFile().writeText(body)
                         runOnUiThread {
-                            rootJson = parsed
-                            lastMinuteRendered = ""
-                            updateNetworkIndicator()
-                            updateClockAndPrayers()
+                            rootJson = parsed; lastMinuteRendered = ""
+                            updateNetworkIndicator(); updateClockAndPrayers()
                             if (!silentIfOffline) Toast.makeText(this, tr(getString(R.string.schedules_updated), "تم تحديث المواقيت.", "Schedules updated."), Toast.LENGTH_LONG).show()
                         }
                         return@thread
@@ -2388,8 +2270,7 @@ class MainActivity : AppCompatActivity() {
             for (name in files) {
                 try {
                     val conn = (URL("https://raw.githubusercontent.com/gcomptedz/Dz_Mosquee/main/logos/$name").openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 10000
-                        readTimeout = 10000
+                        connectTimeout = 10000; readTimeout = 10000
                     }
                     if (conn.responseCode == 200) {
                         val out = File(dir, name)
@@ -2399,12 +2280,9 @@ class MainActivity : AppCompatActivity() {
                 } catch (_: Exception) {
                 }
             }
-            if (!silentIfOffline) {
-                runOnUiThread {
-                    applyBackground(dynamic = true)
-                    applyTheme()
-                    Toast.makeText(this, normalizeDigits("Logos/BG: $okCount/${files.size}"), Toast.LENGTH_LONG).show()
-                }
+            if (!silentIfOffline) runOnUiThread {
+                applyBackground(dynamic = true); applyTheme()
+                Toast.makeText(this, normalizeDigits("Logos/BG: $okCount/${files.size}"), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -2423,25 +2301,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkForUpdates(silentIfUpToDate: Boolean = false) {
-        if (!silentIfUpToDate) {
-            Toast.makeText(
-                this,
-                tr(getString(R.string.checking_update), "جاري التحقق...", "Checking..."),
-                Toast.LENGTH_SHORT
-            ).show()
-        }
+        if (!silentIfUpToDate) Toast.makeText(this, tr(getString(R.string.checking_update), "جاري التحقق...", "Checking..."), Toast.LENGTH_SHORT).show()
         thread {
             try {
                 val conn = (URL("https://api.github.com/repos/gcomptedz/Dz_Mosquee/releases/latest").openConnection() as HttpURLConnection).apply {
                     setRequestProperty("Accept", "application/vnd.github+json")
-                    connectTimeout = 8000
-                    readTimeout = 8000
+                    connectTimeout = 8000; readTimeout = 8000
                 }
                 if (conn.responseCode == 200) {
                     val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                     val latestTag = json.optString("tag_name", "").removePrefix("v").trim()
                     val current = currentVersionName().trim()
-
                     var apkUrl = ""
                     val assetsArr = json.optJSONArray("assets")
                     if (assetsArr != null) {
@@ -2449,40 +2319,27 @@ class MainActivity : AppCompatActivity() {
                             val asset = assetsArr.optJSONObject(i) ?: continue
                             val name = asset.optString("name", "").lowercase(Locale.US)
                             val dlUrl = asset.optString("browser_download_url", "")
-                            if (name.endsWith(".apk") && dlUrl.isNotBlank()) {
-                                apkUrl = dlUrl
-                                break
-                            }
+                            if (name.endsWith(".apk") && dlUrl.isNotBlank()) { apkUrl = dlUrl; break }
                         }
                     }
-
                     runOnUiThread {
                         if (latestTag.isNotEmpty() && isRemoteVersionNewer(current, latestTag)) {
                             val existing = pendingApkFile
                             if (existing != null && existing.exists() && existing.length() > 0L && pendingApkVersion == latestTag) {
                                 showReadyUpdateDialog(existing, current, latestTag)
                             } else if (apkUrl.isNotBlank()) {
-                                if (canWriteToDownloads()) {
-                                    downloadApkInBackground(apkUrl, current, latestTag, silentIfUpToDate)
-                                } else {
-                                    pendingApkUrl = apkUrl
-                                    pendingCurrentVersion = current
-                                    pendingLatestTag = latestTag
-                                    pendingSilent = silentIfUpToDate
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                        requestManageStoragePermission()
-                                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                if (canWriteToDownloads()) downloadApkInBackground(apkUrl, current, latestTag, silentIfUpToDate)
+                                else {
+                                    pendingApkUrl = apkUrl; pendingCurrentVersion = current
+                                    pendingLatestTag = latestTag; pendingSilent = silentIfUpToDate
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) requestManageStoragePermission()
+                                    else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                                         ActivityCompat.requestPermissions(
                                             this@MainActivity,
-                                            arrayOf(
-                                                Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                                                Manifest.permission.READ_EXTERNAL_STORAGE
-                                            ),
+                                            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE),
                                             REQ_STORAGE
                                         )
-                                    } else {
-                                        downloadApkInBackground(apkUrl, current, latestTag, silentIfUpToDate)
-                                    }
+                                    } else downloadApkInBackground(apkUrl, current, latestTag, silentIfUpToDate)
                                 }
                             } else if (!silentIfUpToDate) {
                                 Toast.makeText(this, normalizeDigits("v$current -> v$latestTag"), Toast.LENGTH_LONG).show()
@@ -2493,11 +2350,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             } catch (_: Exception) {
-                if (!silentIfUpToDate) {
-                    runOnUiThread {
-                        Toast.makeText(this, getString(R.string.status_offline), Toast.LENGTH_SHORT).show()
-                    }
-                }
+                if (!silentIfUpToDate) runOnUiThread { Toast.makeText(this, getString(R.string.status_offline), Toast.LENGTH_SHORT).show() }
             }
         }
     }
@@ -2509,13 +2362,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun maybeResumePendingApkDownload() {
         if (pendingApkUrl.isNotBlank() && canWriteToDownloads()) {
-            val url = pendingApkUrl
-            val cur = pendingCurrentVersion
-            val tag = pendingLatestTag
-            val silent = pendingSilent
-            pendingApkUrl = ""
-            pendingCurrentVersion = ""
-            pendingLatestTag = ""
+            val url = pendingApkUrl; val cur = pendingCurrentVersion
+            val tag = pendingLatestTag; val silent = pendingSilent
+            pendingApkUrl = ""; pendingCurrentVersion = ""; pendingLatestTag = ""
             downloadApkInBackground(url, cur, tag, silent)
         }
     }
@@ -2523,30 +2372,22 @@ class MainActivity : AppCompatActivity() {
     private fun downloadApkInBackground(apkUrl: String, currentVersion: String, latestTag: String, silent: Boolean) {
         if (isDownloadingApk) return
         isDownloadingApk = true
-        if (!silent) {
-            Toast.makeText(this, tr(getString(R.string.download_in_progress), "جاري التحميل...", "Downloading..."), Toast.LENGTH_SHORT).show()
-        }
-
+        if (!silent) Toast.makeText(this, tr(getString(R.string.download_in_progress), "جاري التحميل...", "Downloading..."), Toast.LENGTH_SHORT).show()
         thread {
             val dir = updatesDir().apply { mkdirs() }
             val finalFile = File(dir, "Dz_Mosquee-v$latestTag.apk")
             val tempFile = File(dir, "Dz_Mosquee-v$latestTag.apk.part")
             var success = false
-
             try {
                 val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15000
-                    readTimeout = 30000
-                    instanceFollowRedirects = true
+                    connectTimeout = 15000; readTimeout = 30000; instanceFollowRedirects = true
                 }
                 if (conn.responseCode == 200) {
                     conn.inputStream.use { inp ->
                         FileOutputStream(tempFile).use { out ->
                             val buf = ByteArray(16 * 1024)
                             while (true) {
-                                val n = inp.read(buf)
-                                if (n <= 0) break
-                                out.write(buf, 0, n)
+                                val n = inp.read(buf); if (n <= 0) break; out.write(buf, 0, n)
                             }
                             out.flush()
                         }
@@ -2556,26 +2397,17 @@ class MainActivity : AppCompatActivity() {
                         success = tempFile.renameTo(finalFile)
                     }
                 }
-            } catch (_: Exception) {
-                success = false
-            } finally {
-                if (tempFile.exists()) tempFile.delete()
-                isDownloadingApk = false
-            }
+            } catch (_: Exception) { success = false }
+            finally { if (tempFile.exists()) tempFile.delete(); isDownloadingApk = false }
 
             runOnUiThread {
                 if (success && finalFile.exists()) {
                     writeBackupJson()
-                    pendingApkFile = finalFile
-                    pendingApkVersion = latestTag
-                    prefs.edit()
-                        .putString("pending_apk_path", finalFile.absolutePath)
-                        .putString("pending_apk_version", latestTag)
-                        .apply()
+                    pendingApkFile = finalFile; pendingApkVersion = latestTag
+                    prefs.edit().putString("pending_apk_path", finalFile.absolutePath)
+                        .putString("pending_apk_version", latestTag).apply()
                     showReadyUpdateDialog(finalFile, currentVersion, latestTag)
-                } else if (!silent) {
-                    Toast.makeText(this, getString(R.string.status_offline), Toast.LENGTH_LONG).show()
-                }
+                } else if (!silent) Toast.makeText(this, getString(R.string.status_offline), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -2585,9 +2417,7 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(tr(getString(R.string.update_title), "تحديث جاهز", "Update ready"))
             .setMessage(normalizeDigits("v$currentVersion -> v$latestTag\n${apkFile.absolutePath}"))
-            .setPositiveButton(tr("Installer", "تثبيت", "Install")) { _, _ ->
-                triggerManualApkInstall(apkFile)
-            }
+            .setPositiveButton(tr("Installer", "تثبيت", "Install")) { _, _ -> triggerManualApkInstall(apkFile) }
             .setNegativeButton(tr(getString(R.string.update_later), "لاحقاً", "Later"), null)
             .show()
     }
@@ -2597,44 +2427,27 @@ class MainActivity : AppCompatActivity() {
             writeBackupJson()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (!packageManager.canRequestPackageInstalls()) {
-                    val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
                         data = Uri.parse("package:$packageName")
-                    }
-                    startActivity(intent)
-                    Toast.makeText(
-                        this,
-                        tr(
-                            "Autorisez l'installation puis relancez l'installation.",
-                            "يرجى السماح بالتثبيت ثم أعد المحاولة.",
-                            "Allow installs then retry."
-                        ),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    })
+                    Toast.makeText(this, tr("Autorisez l'installation puis relancez l'installation.", "يرجى السماح بالتثبيت ثم أعد المحاولة.", "Allow installs then retry."), Toast.LENGTH_LONG).show()
                     return
                 }
             }
-
             val apkUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
             } else {
                 @Suppress("DEPRECATION")
                 Uri.fromFile(apkFile)
             }
-
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "${getString(R.string.startup_error_prefix)} ${e.message ?: ""}",
-                Toast.LENGTH_LONG
-            ).show()
+            Toast.makeText(this, "${getString(R.string.startup_error_prefix)} ${e.message ?: ""}", Toast.LENGTH_LONG).show()
         }
     }
 }
