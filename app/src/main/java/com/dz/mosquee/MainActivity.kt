@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var rootFrame: FrameLayout
     private lateinit var mainRoot: LinearLayout
-    private lateinit var mainContent: LinearLayout
+    private lateinit var mainBg: LinearLayout
     private lateinit var bottomBar: LinearLayout
     private lateinit var overlayContainer: LinearLayout
     private lateinit var overlayTitle: TextView
@@ -377,17 +377,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun canWriteToDownloads(): Boolean = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> Environment.isExternalStorageManager()
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-        else -> true
+    private fun canWriteToDownloads(): Boolean {
+        return when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> Environment.isExternalStorageManager()
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+            else -> true
+        }
     }
 
-    private fun updatesDir(): File = if (canWriteToDownloads()) {
-        @Suppress("DEPRECATION")
-        val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        File(File(dl, "Dz_Mosquee"), "updates").apply { mkdirs() }
-    } else File(cacheDir, "updates").apply { mkdirs() }
+    private fun updatesDir(): File {
+        return if (canWriteToDownloads()) {
+            @Suppress("DEPRECATION")
+            val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            File(File(dl, "Dz_Mosquee"), "updates").apply { mkdirs() }
+        } else File(cacheDir, "updates").apply { mkdirs() }
+    }
 
     // ============ PLEIN ÉCRAN TV/TÉLÉPHONE ============
 
@@ -669,29 +673,34 @@ class MainActivity : AppCompatActivity() {
         return list
     }
 
-    private fun currentVersionName(): String = try {
-        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
-        } else {
-            @Suppress("DEPRECATION")
-            packageManager.getPackageInfo(packageName, 0)
-        }
-        normalizeDigits(info.versionName ?: "1.0.0")
-    } catch (_: Exception) { "1.0.0" }
+    private fun currentVersionName(): String {
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0)
+            }
+            normalizeDigits(info.versionName ?: "1.0.0")
+        } catch (_: Exception) { "1.0.0" }
+    }
 
     @Suppress("DEPRECATION")
-    private fun isNetworkConnected(): Boolean = try {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val net = cm.activeNetwork ?: return false
-            val caps = cm.getNetworkCapabilities(net) ?: return false
-            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        } else {
-            val info = cm.activeNetworkInfo; info != null && info.isConnected
-        }
-    } catch (_: Exception) { false }
+    private fun isNetworkConnected(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val net = cm.activeNetwork ?: return false
+                val caps = cm.getNetworkCapabilities(net) ?: return false
+                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } else {
+                val info = cm.activeNetworkInfo
+                info != null && info.isConnected
+            }
+        } catch (_: Exception) { false }
+    }
 
-    /** Point vert / rouge uniquement (plus de texte Online/Offline). */
+    /** Point vert / rouge uniquement. */
     private fun updateNetworkIndicator() {
         val online = isNetworkConnected()
         statusDot.background = GradientDrawable().apply {
@@ -707,7 +716,7 @@ class MainActivity : AppCompatActivity() {
             overlayContainer.layoutDirection = if (isArabic()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             overlayPrayerBar.layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        mosqueText.gravity = if (isArabic()) Gravity.CENTER else Gravity.CENTER
+        mosqueText.gravity = Gravity.CENTER
         settingsBtn.text = "⚙"
         durationsBtn.text = "⏱"
         prayerEditBtn.text = if (prayerEditMode) "✕" else "✎"
@@ -737,7 +746,9 @@ class MainActivity : AppCompatActivity() {
         in 16..17 -> "asr"; in 18..19 -> "maghrib"; else -> "night"
     }
 
-    private fun assetsHas(path: String): Boolean = try { assets.open(path).use { true } } catch (_: Exception) { false }
+    private fun assetsHas(path: String): Boolean {
+        return try { assets.open(path).use { true } } catch (_: Exception) { false }
+    }
 
     private fun applyBackground(dynamic: Boolean = true) {
         val bgFile = prefs.getString("bg_file", "") ?: ""
@@ -769,7 +780,7 @@ class MainActivity : AppCompatActivity() {
         else { rootFrame.background = null; rootFrame.setBackgroundColor(Color.BLACK) }
     }
 
-    // ============ UI (inspirée des 3 modèles TV) ============
+    // ============ UI ============
 
     private fun roundIconButton(symbol: String, sizeDp: Int, onClick: () -> Unit): Button {
         return Button(this).apply {
@@ -803,13 +814,11 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // --- Contenu principal (sans scroll obligatoire) ---
         mainBg = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(22, 16, 22, 8)
         }
 
-        // Barre supérieure : ☰ | date + mosquée + hijri | point réseau
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -868,7 +877,6 @@ class MainActivity : AppCompatActivity() {
         }
         mainBg.addView(alertText)
 
-        // Ligne centrale : horloge géante + carte prochaine prière
         val centerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -894,7 +902,6 @@ class MainActivity : AppCompatActivity() {
         clockBox.addView(secondsText)
         centerRow.addView(clockBox)
 
-        // Carte "Next Prayer"
         val nextCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -918,7 +925,6 @@ class MainActivity : AppCompatActivity() {
 
         mainBg.addView(centerRow)
 
-        // Host pour les cartes de prière (grille 6 colonnes ou 2x3)
         displayHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -928,7 +934,6 @@ class MainActivity : AppCompatActivity() {
         }
         mainBg.addView(displayHost)
 
-        // Bandeau doua / hadith
         bannerText = TextView(this).apply {
             textSize = sp(17f); gravity = Gravity.CENTER; setPadding(16, 10, 16, 10)
             layoutParams = LinearLayout.LayoutParams(
@@ -947,7 +952,6 @@ class MainActivity : AppCompatActivity() {
         }
         mainRoot.addView(scroll)
 
-        // --- BottomBar fixe avec petites icônes rondes ---
         bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1169,7 +1173,9 @@ class MainActivity : AppCompatActivity() {
         return jsonDefault ?: fallbackDefault
     }
 
-    private fun phaseDurationSec(key: String, defaultSec: Int): Int = prefs.getInt("phase_$key", defaultSec).coerceAtLeast(1)
+    private fun phaseDurationSec(key: String, defaultSec: Int): Int {
+        return prefs.getInt("phase_$key", defaultSec).coerceAtLeast(1)
+    }
 
     private fun loadLogoBitmap(filename: String): Bitmap? {
         val cached = File(logosDir(), filename)
@@ -1620,7 +1626,6 @@ class MainActivity : AppCompatActivity() {
 
         hijriText.text = buildHijriLabel(matchedDay)
 
-        // Calcul de la prochaine prière + compte à rebours
         val nowMin = parseTimeToMinutes(hhmm) ?: 0
         var nextIdx = -1; var diffMin = -1
         for (i in prayers.indices) {
@@ -1654,7 +1659,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Cartes de prière
         if (hhmm == lastMinuteRendered && displayHost.childCount > 0) return
         lastMinuteRendered = hhmm
         renderDisplayMode(prayers, nextIdx, defaultsIqamah)
@@ -1689,7 +1693,7 @@ class MainActivity : AppCompatActivity() {
         return normalizeDigits(tr("+${min}m", "+${min}د", "+${min}m"))
     }
 
-    // ============ AFFICHAGE DES CARTES (6 colonnes TV / 2x3 téléphone) ============
+    // ============ AFFICHAGE DES CARTES ============
 
     private fun renderDisplayMode(prayers: List<Triple<String, String, String>>, nextIdx: Int, defaultsIqamah: Map<String, Int>) {
         val c = themeColors()
@@ -1712,7 +1716,6 @@ class MainActivity : AppCompatActivity() {
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         when (mode) {
             "Tableau" -> {
-                // Tableau classique (nom / adhan / iqamah)
                 val tableBox = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     background = GradientDrawable().apply {
@@ -1779,7 +1782,6 @@ class MainActivity : AppCompatActivity() {
             }
 
             else -> {
-                // Cartes style TV : 6 colonnes en paysage, 2 lignes x 3 colonnes en portrait
                 val rows = if (isLandscape) listOf(prayers) else listOf(prayers.take(3), prayers.drop(3))
                 for (group in rows) {
                     val cardsRow = LinearLayout(this).apply {
@@ -1827,7 +1829,6 @@ class MainActivity : AppCompatActivity() {
                             setTextColor(Color.WHITE)
                             setPadding(0, 2, 0, 0)
                         })
-                        // Ligne Iqamah : si active/next -> heure exacte, sinon badge +Xm
                         val iqText = if (key == "chourouq") "" else {
                             val adhan = group[i].third
                             if (adhan == "--:--") ""
@@ -2071,14 +2072,12 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        // Bouton Times-1448.json avec version
         val timesVer = jsonFileVersion(downloadedScheduleFile())
         layout.addView(Button(this).apply {
             text = tr("تحميل Times-1448.json (v$timesVer)", "تحميل Times-1448.json (v$timesVer)", "Download Times-1448.json (v$timesVer)")
             setOnClickListener { downloadSchedulesFromGitHub(silentIfOffline = false) }
         })
 
-        // Bouton Douas + After Salat avec versions
         val douasVer = jsonFileVersion(downloadedDouasFile())
         val afterVer = jsonFileVersion(downloadedAfterSalatFile())
         layout.addView(Button(this).apply {
