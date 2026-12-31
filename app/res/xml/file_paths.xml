@@ -1,18 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths>
-    <!-- Accès au dossier Downloads public (pour l'APK téléchargé) -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Downloads/Dz_Mosquee/updates/... (APK téléchargé) -->
     <external-path
         name="external_downloads"
         path="Download/" />
+
+    <!-- Fallback large : tout le stockage externe (utile sur TV Box / chemins variables) -->
     <external-path
         name="external"
         path="." />
-    <!-- Accès aux fichiers privés (backup JSON interne) -->
-    <files-path
-        name="files"
+
+    <!-- Stockage externe app-specific (Android 4.4+) -->
+    <external-files-path
+        name="external_files"
         path="." />
-    <!-- Accès au cache (fallback APK si pas de permission) -->
+
+    <!-- Cache externe app-specific -->
+    <external-cache-path
+        name="external_cache"
+        path="." />
+
+    <!-- Cache interne (fallback copie APK) -->
     <cache-path
         name="cache"
+        path="." />
+
+    <!-- Fichiers privés internes (backup JSON interne) -->
+    <files-path
+        name="files"
         path="." />
 </paths>
