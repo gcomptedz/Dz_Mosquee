@@ -32,7 +32,9 @@ class OverlayController(
             container.alpha = 0f
             container.visibility = View.VISIBLE
             container.animate().alpha(1f).setDuration(250L).start()
-        } else if (container.alpha < 1f) container.alpha = 1f
+        } else if (container.alpha < 1f) {
+            container.alpha = 1f
+        }
         host.mainRoot.visibility = View.INVISIBLE
     }
 
@@ -52,8 +54,10 @@ class OverlayController(
         val fivePrayers = Constants.fivePrayerKeys.mapNotNull { key ->
             prayers.firstOrNull { it.first == key }
         }.reversed()
+
         prayerBar.removeAllViews()
         prayerBar.visibility = View.VISIBLE
+
         for (p in fivePrayers) {
             val isActive = p.first == activeKey
             val pill = TextView(host).apply {
@@ -63,10 +67,14 @@ class OverlayController(
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
                 setPadding(18, 10, 18, 10)
-                if (isActive) background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#2563EB"))
-                    cornerRadius = 18f
-                } else background = null
+                if (isActive) {
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#2563EB"))
+                        cornerRadius = 18f
+                    }
+                } else {
+                    background = null
+                }
                 layoutParams = LinearLayout.LayoutParams(
                     0,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -92,11 +100,14 @@ class OverlayController(
             "after_salat_item",
             host.scheduleRepo.afterSalatDefaultSec
         )
+
         val arrAfter = host.scheduleRepo.afterSalatArray
         val afterCount = arrAfter?.length() ?: 0
         val d6Total = if (afterCount > 0) afterCount * d6PerDoua else d6PerDoua
+
         val dayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            .apply { timeZone = Constants.TZ }.format(Date(nowMs))
+            .apply { timeZone = Constants.TZ }
+            .format(Date(nowMs))
 
         var matchedPhase: PrayerPhase = PrayerPhase.NONE
         var matchedKey = ""
@@ -120,15 +131,24 @@ class OverlayController(
             val end6 = end5 + d6Total * 1000L
 
             when {
-                nowMs in (adhanMs - d0 * 1000L) until adhanMs -> matchedPhase = PrayerPhase.PRE_ADHAN
-                nowMs in adhanMs until end1 -> matchedPhase = PrayerPhase.ADHAN_LOGO
-                nowMs in end1 until end2 -> matchedPhase = PrayerPhase.ADHAN_DOUA
-                nowMs in end2 until end3 -> matchedPhase = PrayerPhase.PHONE_REMINDER
-                nowMs in start4 until iqamahMs -> matchedPhase = PrayerPhase.IQAMAH_COUNTDOWN
-                nowMs in iqamahMs until end5 -> matchedPhase = PrayerPhase.SALAT_LOGO
-                nowMs in end5 until end6 -> matchedPhase = PrayerPhase.AFTER_SALAT_DOUAS
-                nowMs >= end6 && nowMs < end6 + 10_000L -> lastCompletedCycleKey = cycleId
+                nowMs in (adhanMs - d0 * 1000L) until adhanMs ->
+                    matchedPhase = PrayerPhase.PRE_ADHAN
+                nowMs in adhanMs until end1 ->
+                    matchedPhase = PrayerPhase.ADHAN_LOGO
+                nowMs in end1 until end2 ->
+                    matchedPhase = PrayerPhase.ADHAN_DOUA
+                nowMs in end2 until end3 ->
+                    matchedPhase = PrayerPhase.PHONE_REMINDER
+                nowMs in start4 until iqamahMs ->
+                    matchedPhase = PrayerPhase.IQAMAH_COUNTDOWN
+                nowMs in iqamahMs until end5 ->
+                    matchedPhase = PrayerPhase.SALAT_LOGO
+                nowMs in end5 until end6 ->
+                    matchedPhase = PrayerPhase.AFTER_SALAT_DOUAS
+                nowMs >= end6 && nowMs < end6 + 10_000L ->
+                    lastCompletedCycleKey = cycleId
             }
+
             if (matchedPhase != PrayerPhase.NONE) {
                 matchedKey = key
                 matchedLabel = pTriple.second
@@ -143,6 +163,7 @@ class OverlayController(
             activePrayerKey = ""
             return
         }
+
         activePrayerKey = matchedKey
         activePrayerLabel = matchedLabel
         activeAdhanEpochMs = matchedAdhanMs
@@ -168,6 +189,7 @@ class OverlayController(
                 subText.text = TimeUtils.normalizeDigits(currentHhmm)
                 renderPrayerBar(prayers, matchedKey)
             }
+
             PrayerPhase.ADHAN_LOGO -> {
                 image.visibility = View.GONE
                 title.text = host.tr(
@@ -182,6 +204,7 @@ class OverlayController(
                 subText.text = TimeUtils.normalizeDigits(currentHhmm)
                 renderPrayerBar(prayers, matchedKey)
             }
+
             PrayerPhase.ADHAN_DOUA -> {
                 image.visibility = View.GONE
                 prayerBar.visibility = View.GONE
@@ -203,6 +226,7 @@ class OverlayController(
                     "Iqamah in $iqamahClock"
                 )
             }
+
             PrayerPhase.PHONE_REMINDER -> {
                 image.visibility = View.GONE
                 prayerBar.visibility = View.GONE
@@ -220,6 +244,7 @@ class OverlayController(
                 subText.text = ""
                 subText.visibility = View.GONE
             }
+
             PrayerPhase.IQAMAH_COUNTDOWN -> {
                 image.visibility = View.GONE
                 title.text = host.tr(
@@ -234,6 +259,7 @@ class OverlayController(
                 subText.visibility = View.GONE
                 renderPrayerBar(prayers, matchedKey)
             }
+
             PrayerPhase.SALAT_LOGO -> {
                 prayerBar.visibility = View.GONE
                 subText.visibility = View.VISIBLE
@@ -254,6 +280,7 @@ class OverlayController(
                     .coerceAtLeast(0L)
                 subText.text = TimeUtils.formatMmSs(remSec)
             }
+
             PrayerPhase.AFTER_SALAT_DOUAS -> {
                 image.visibility = View.GONE
                 prayerBar.visibility = View.GONE
@@ -262,7 +289,8 @@ class OverlayController(
                 val elapsedAfterMs =
                     (nowMs - (activeIqamahEpochMs + d5Salat * 1000L)).coerceAtLeast(0L)
                 val idx = if (afterCount > 0)
-                    ((elapsedAfterMs / (d6PerDoua * 1000L)).toInt() % afterCount) else 0
+                    ((elapsedAfterMs / (d6PerDoua * 1000L)).toInt() % afterCount)
+                else 0
                 val item = arrAfter?.optJSONObject(idx)
                 val titleStr = when (host.langCode()) {
                     "ar" -> item?.optString("title_ar", "أذكار بعد الصلاة").orEmpty()
@@ -280,8 +308,10 @@ class OverlayController(
                 text.text = ar
                 subText.text = if (sub.isNotEmpty())
                     "$sub  •  ${TimeUtils.normalizeDigits("${idx + 1}/$afterCount")}"
-                else TimeUtils.normalizeDigits("${idx + 1}/$afterCount")
+                else
+                    TimeUtils.normalizeDigits("${idx + 1}/$afterCount")
             }
+
             PrayerPhase.NONE -> Unit
         }
     }
