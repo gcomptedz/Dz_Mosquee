@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -49,7 +50,7 @@ class DisplayRenderer(private val host: MainActivity) {
             host.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
         when (mode) {
-            "Tableau Radio" -> buildTableauRadio(prayers, nextIdx, c, isRtl)
+            "Tableau Radio" -> buildTableauRadio(prayers, nextIdx, isRtl)
             "Tableau" -> buildTableau(prayers, nextIdx, c, isRtl)
             else -> buildCards(prayers, nextIdx, c, isLandscape)
         }
@@ -138,7 +139,7 @@ class DisplayRenderer(private val host: MainActivity) {
                     text = group[i].second
                     textSize = host.sp(14f)
                     gravity = Gravity.CENTER
-                    setTypeface(host.typeface, Typeface.BOLD)
+                    setTypeface(Typeface.DEFAULT_BOLD)
                     setTextColor(if (isNext) Color.WHITE else Color.parseColor("#CBD5E1"))
                 })
 
@@ -146,7 +147,7 @@ class DisplayRenderer(private val host: MainActivity) {
                     text = TimeUtils.normalizeDigits(group[i].third)
                     textSize = host.sp(26f)
                     gravity = Gravity.CENTER
-                    setTypeface(host.typeface, Typeface.BOLD)
+                    setTypeface(Typeface.DEFAULT_BOLD)
                     setTextColor(Color.WHITE)
                     setPadding(0, 2, 0, 0)
                 })
@@ -269,7 +270,7 @@ class DisplayRenderer(private val host: MainActivity) {
                 text = if (isRtl) "${prayers[nextIdx].second} للأذان • $remTxt"
                 else "Adhan ${prayers[nextIdx].second} in • $remTxt"
                 textSize = host.sp(20f)
-                setTypeface(host.typeface, Typeface.BOLD)
+                setTypeface(Typeface.DEFAULT_BOLD)
                 gravity = Gravity.CENTER
                 setTextColor(c["accent"]!!)
                 setPadding(0, 6, 0, 10)
@@ -285,7 +286,9 @@ class DisplayRenderer(private val host: MainActivity) {
                 setStroke(1, c["border"]!!)
             }
             setPadding(10, 8, 10, 8)
-            layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+                layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            }
         }
 
         // Header
@@ -302,7 +305,7 @@ class DisplayRenderer(private val host: MainActivity) {
             header.addView(TextView(host).apply {
                 text = h
                 textSize = host.sp(13f)
-                setTypeface(host.typeface, Typeface.BOLD)
+                setTypeface(Typeface.DEFAULT_BOLD)
                 setTextColor(c["muted"]!!)
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
@@ -314,12 +317,11 @@ class DisplayRenderer(private val host: MainActivity) {
         }
         table.addView(header)
 
-        val nowDate = Date()
         val nowMin = TimeUtils.parseTimeToMinutes(
             TimeUtils.normalizeDigits(
                 SimpleDateFormat("HH:mm", Locale.US)
                     .apply { timeZone = Constants.TZ }
-                    .format(nowDate)
+                    .format(Date())
             )
         ) ?: 0
 
@@ -370,8 +372,7 @@ class DisplayRenderer(private val host: MainActivity) {
                     text = v
                     textSize = host.sp(if (idx == 0) 15f else 14f)
                     setTypeface(
-                        host.typeface,
-                        if (idx == 0 || isNext) Typeface.BOLD else Typeface.NORMAL
+                        if (idx == 0 || isNext) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                     )
                     setTextColor(rowColor)
                     gravity = Gravity.CENTER
@@ -381,7 +382,7 @@ class DisplayRenderer(private val host: MainActivity) {
                         1f
                     )
                     if (idx == 1 || idx == 2) {
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
                             layoutDirection = View.LAYOUT_DIRECTION_LTR
                         }
                     }
@@ -420,7 +421,6 @@ class DisplayRenderer(private val host: MainActivity) {
     private fun buildTableauRadio(
         prayers: List<Triple<String, String, String>>,
         nextIdx: Int,
-        c: Map<String, Int>,
         isRtl: Boolean
     ) {
         val rootRow = LinearLayout(host).apply {
@@ -432,7 +432,9 @@ class DisplayRenderer(private val host: MainActivity) {
                 setStroke(2, Color.parseColor("#E5B842"))
             }
             setPadding(18, 14, 18, 14)
-            layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+                layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            }
         }
 
         // ----- Colonne gauche : 5 prières -----
@@ -476,7 +478,7 @@ class DisplayRenderer(private val host: MainActivity) {
             val timeTxt = TextView(host).apply {
                 text = TimeUtils.normalizeDigits(p.third)
                 textSize = host.sp(28f)
-                setTypeface(host.typeface, Typeface.BOLD)
+                setTypeface(Typeface.DEFAULT_BOLD)
                 setTextColor(Color.parseColor("#B8FF9A"))
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
@@ -484,7 +486,7 @@ class DisplayRenderer(private val host: MainActivity) {
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     1.2f
                 )
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
                     layoutDirection = View.LAYOUT_DIRECTION_LTR
                 }
             }
@@ -492,7 +494,7 @@ class DisplayRenderer(private val host: MainActivity) {
             val nameTxt = TextView(host).apply {
                 text = p.second
                 textSize = host.sp(20f)
-                setTypeface(host.typeface, Typeface.BOLD)
+                setTypeface(Typeface.DEFAULT_BOLD)
                 setTextColor(Color.parseColor("#DCEFFF"))
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
@@ -521,11 +523,10 @@ class DisplayRenderer(private val host: MainActivity) {
             setPadding(18, 0, 0, 0)
         }
 
-        // Nom mosquée
         rightCol.addView(TextView(host).apply {
             text = host.prefsRepo.prefs.getString("mosque_name", "Mosquée")
             textSize = host.sp(20f)
-            setTypeface(host.typeface, Typeface.BOLD)
+            setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.parseColor("#DCEFFF"))
             gravity = Gravity.CENTER
         })
@@ -537,7 +538,6 @@ class DisplayRenderer(private val host: MainActivity) {
             else -> Locale.FRENCH
         }
 
-        // Date grégorienne
         rightCol.addView(TextView(host).apply {
             text = TimeUtils.normalizeDigits(
                 SimpleDateFormat("d MMMM yyyy", dateLocale)
@@ -545,24 +545,22 @@ class DisplayRenderer(private val host: MainActivity) {
                     .format(nowDate)
             )
             textSize = host.sp(16f)
-            setTypeface(host.typeface, Typeface.BOLD)
+            setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.parseColor("#DCEFFF"))
             gravity = Gravity.CENTER
         })
 
-        // Date hégirienne
         val hijriStr = host.hijriText.text.toString()
         if (hijriStr.isNotBlank()) {
             rightCol.addView(TextView(host).apply {
                 text = hijriStr
                 textSize = host.sp(16f)
-                setTypeface(host.typeface, Typeface.BOLD)
+                setTypeface(Typeface.DEFAULT_BOLD)
                 setTextColor(Color.parseColor("#FFE07A"))
                 gravity = Gravity.CENTER
             })
         }
 
-        // Calcul du compte à rebours
         val nowSec = (System.currentTimeMillis() / 1000L) % 86400L
         val nowMin = TimeUtils.parseTimeToMinutes(
             TimeUtils.normalizeDigits(
@@ -580,7 +578,6 @@ class DisplayRenderer(private val host: MainActivity) {
         var countdownSec = 0L
         var foundIqamah = false
 
-        // 1) Iqamah en cours ?
         for (k in Constants.fivePrayerKeys) {
             val p = prayers.firstOrNull { it.first == k } ?: continue
             val adhanMin = TimeUtils.parseTimeToMinutes(p.third) ?: continue
@@ -598,7 +595,6 @@ class DisplayRenderer(private val host: MainActivity) {
             }
         }
 
-        // 2) Sinon : prochaine prière
         if (!foundIqamah) {
             if (nextIdx != -1) {
                 val nextAdhanMin = TimeUtils.parseTimeToMinutes(prayers[nextIdx].third)
@@ -622,17 +618,15 @@ class DisplayRenderer(private val host: MainActivity) {
             }
         }
 
-        // Label au-dessus du compte à rebours
         rightCol.addView(TextView(host).apply {
             text = labelCountdown
             textSize = host.sp(18f)
-            setTypeface(host.typeface, Typeface.BOLD)
+            setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.parseColor("#FFE07A"))
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 4)
         })
 
-        // Grand compte à rebours vert
         val cdBox = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -646,16 +640,15 @@ class DisplayRenderer(private val host: MainActivity) {
         cdBox.addView(TextView(host).apply {
             text = TimeUtils.formatMmSs(countdownSec)
             textSize = host.sp(78f)
-            setTypeface(host.typeface, Typeface.BOLD)
+            setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.parseColor("#22FF44"))
             gravity = Gravity.CENTER
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
             }
         })
         rightCol.addView(cdBox)
 
-        // Horloge HH:mm:ss
         rightCol.addView(TextView(host).apply {
             text = TimeUtils.normalizeDigits(
                 SimpleDateFormat("HH:mm:ss", Locale.US)
@@ -663,11 +656,11 @@ class DisplayRenderer(private val host: MainActivity) {
                     .format(nowDate)
             )
             textSize = host.sp(32f)
-            setTypeface(host.typeface, Typeface.BOLD)
+            setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 0)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
             }
         })
