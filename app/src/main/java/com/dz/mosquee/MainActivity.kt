@@ -118,6 +118,7 @@ class MainActivity : AppCompatActivity() {
     private var durationsEditing = false
     private val phaseEdits = mutableMapOf<String, EditText>()
     private val iqamahEdits = mutableMapOf<String, EditText>()
+    private var lastDurationsClickMs = 0L
 
     private lateinit var clockText: TextView
     private lateinit var secondsText: TextView
@@ -198,7 +199,6 @@ class MainActivity : AppCompatActivity() {
             updateClockAndPrayers()
             handler.post(tickRunnable)
 
-            // Backup au 1er lancement (Choix A)
             handleFirstLaunchBackup()
 
             val firstInstallDone = prefs.getBoolean("initial_fetch_done", false)
@@ -255,12 +255,22 @@ class MainActivity : AppCompatActivity() {
             showSettingsDialog()
             return true
         }
-        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) event?.startTracking()
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+            event?.startTracking()
+            if (durationsContainer.visibility == View.VISIBLE && !durationsEditing) {
+                toggleDurationsEditing()
+                return true
+            }
+        }
         return super.onKeyDown(keyCode, event)
     }
 
     override fun onKeyLongPress(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+            if (durationsContainer.visibility == View.VISIBLE) {
+                if (!durationsEditing) toggleDurationsEditing()
+                return true
+            }
             showSettingsDialog()
             return true
         }
@@ -272,7 +282,7 @@ class MainActivity : AppCompatActivity() {
     private fun fontScale(): Float = prefs.getFloat("font_scale", 1.0f).coerceIn(0.7f, 1.4f)
     private fun sp(base: Float): Float = base * fontScale()
 
-    // ============ BACKUP 1ER LANCEMENT (A) ============
+    // ============ BACKUP 1ER LANCEMENT ============
 
     private fun handleFirstLaunchBackup() {
         if (prefs.getBoolean("first_launch_backup_checked", false)) return
@@ -282,7 +292,6 @@ class MainActivity : AppCompatActivity() {
                 applyBackupOrDefaults()
                 prefs.edit().putBoolean("first_launch_backup_checked", true).apply()
             } else {
-                // Demander la permission ; on applique dans onActivityResult / onRequestPermissionsResult
                 requestManageStoragePermission()
             }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -314,15 +323,10 @@ class MainActivity : AppCompatActivity() {
             try {
                 val root = JSONObject(backup.readText())
                 val s = root.optJSONObject("settings")
-                if (s != null) {
-                    applySettingsFromJson(s)
-                }
-                // fichier invalide → ignoré silencieusement
+                if (s != null) applySettingsFromJson(s)
             } catch (_: Exception) {
-                // ignoré silencieusement
             }
         }
-        // si absent ou corrompu : on garde les défauts déjà chargés dans prefs
         applyLanguageDirection()
         applyBackground(dynamic = true)
         applyTheme()
@@ -385,15 +389,10 @@ class MainActivity : AppCompatActivity() {
                     startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                 } catch (_: Exception) {
                     Toast.makeText(this, "Impossible d'ouvrir les paramètres", Toast.LENGTH_LONG).show()
-                    finishFirstLaunchCheck()
+                    prefs.edit().putBoolean("first_launch_backup_checked", true).apply()
                 }
             }
         }
-    }
-
-    private fun finishFirstLaunchCheck() {
-        applyBackupOrDefaults()
-        prefs.edit().putBoolean("first_launch_backup_checked", true).apply()
     }
 
     override fun onRequestPermissionsResult(
@@ -877,7 +876,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildUi() {
         rootFrame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        // NOTE : long-press écran = paramètres SUPPRIMÉ (demande utilisateur)
 
         mainBg = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1056,7 +1054,13 @@ class MainActivity : AppCompatActivity() {
         durationsBackBtn = Button(this).apply {
             text = tr("← Retour", "← رجوع", "← Back")
             setOnClickListener {
-                durationsEditing = false
+                if (durationsEditing) {
+                    // quitte sans sauvegarder
+                    durationsEditing = false
+                    durationsEditBtn.text = tr("✏️ Modifier", "✏️ تعديل", "✏️ Edit")
+                    durationsSummary.visibility = View.VISIBLE
+                    durationsEditHost.removeAllViews()
+                }
                 durationsContainer.visibility = View.GONE
                 mainBg.visibility = View.VISIBLE
             }
@@ -1086,6 +1090,20 @@ class MainActivity : AppCompatActivity() {
         durationsContainer.addView(durationsEditBtn)
         durationsContainer.addView(ScrollView(this).apply { addView(durationsEditHost) })
 
+        // Double-clic + appui long sur la zone Durées (hors boutons) pour entrer en édition
+        val enterEdit = View.OnClickListener {
+            val nowMs = SystemClock.elapsedRealtime()
+            val isDouble = nowMs - lastDurationsClickMs < 400L
+            lastDurationsClickMs = nowMs
+            if (isDouble && !durationsEditing) {
+                toggleDurationsEditing()
+            }
+        }
+        durationsSummary.setOnClickListener(enterEdit)
+        durationsSummary.setOnLongClickListener {
+            if (!durationsEditing) toggleDurationsEditing()
+            true
+        }
         durationsContainer.setOnLongClickListener {
             if (!durationsEditing) toggleDurationsEditing()
             true
@@ -1208,6 +1226,8 @@ class MainActivity : AppCompatActivity() {
         sb.append("\n")
         sb.append(tr("Iqamah (min) : ", "الإقامة (دقيقة): ", "Iqamah (min): "))
         sb.append(i.joinToString(" • "))
+        sb.append("\n\n")
+        sb.append(tr("(Double-clic ou appui long pour modifier)", "(انقر مرتين أو اضغط مطولاً للتعديل)", "(Double-click or long-press to edit)"))
         return sb.toString()
     }
 
@@ -1215,9 +1235,11 @@ class MainActivity : AppCompatActivity() {
         durationsEditing = false
         durationsEditBtn.text = tr("✏️ Modifier", "✏️ تعديل", "✏️ Edit")
         durationsSummary.text = durationSummaryText()
+        durationsSummary.visibility = View.VISIBLE
         durationsEditHost.removeAllViews()
         durationsContainer.visibility = View.VISIBLE
         mainBg.visibility = View.GONE
+        lastDurationsClickMs = 0L
     }
 
     private fun toggleDurationsEditing() {
@@ -1256,7 +1278,6 @@ class MainActivity : AppCompatActivity() {
                 })
             }
         } else {
-            // Enregistrer
             val editor = prefs.edit()
             for ((k, et) in phaseEdits) {
                 val v = normalizeDigits(et.text.toString()).trim().toIntOrNull() ?: 15
@@ -1899,7 +1920,7 @@ class MainActivity : AppCompatActivity() {
         return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
 
-    // ============ PARAMÈTRES (simplifié : pre_adhan + reset + autres) ============
+    // ============ PARAMÈTRES ============
 
     private fun showSettingsDialog() {
         val layout = LinearLayout(this).apply {
@@ -2051,7 +2072,6 @@ class MainActivity : AppCompatActivity() {
         }
         layout.addView(modeBtn)
 
-        // Settings : uniquement pre_adhan + reset (les autres durées sont dans l'écran Durées)
         layout.addView(TextView(this).apply {
             text = tr(getString(R.string.settings_phase_durations), "مدد (pre-adhan / reset):", "Durations (pre-adhan / reset):")
             setTypeface(typeface, Typeface.BOLD); setPadding(0, 14, 0, 4)
@@ -2087,7 +2107,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        // Téléchargements / backup / update
+        // Boutons téléchargement (y compris le 2e bouton : douas + after salat)
         layout.addView(Button(this).apply {
             text = tr(getString(R.string.download_schedules), "تحميل Times-1448.json", "Download Times-1448.json")
             setOnClickListener { downloadSchedulesFromGitHub(silentIfOffline = false) }
@@ -2434,12 +2454,33 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
             }
-            val apkUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
-            } else {
-                @Suppress("DEPRECATION")
-                Uri.fromFile(apkFile)
+
+            val apkUri: Uri = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+                } else {
+                    @Suppress("DEPRECATION")
+                    Uri.fromFile(apkFile)
+                }
+            } catch (_: Exception) {
+                // Fallback : copier dans cacheDir (couvert par <cache-path path="." />)
+                val cacheCopy = File(cacheDir, apkFile.name)
+                try {
+                    apkFile.inputStream().use { inp ->
+                        FileOutputStream(cacheCopy).use { out -> inp.copyTo(out) }
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        FileProvider.getUriForFile(this, "$packageName.fileprovider", cacheCopy)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        Uri.fromFile(cacheCopy)
+                    }
+                } catch (e2: Exception) {
+                    Toast.makeText(this, "${getString(R.string.startup_error_prefix)} ${e2.message ?: ""}", Toast.LENGTH_LONG).show()
+                    return
+                }
             }
+
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
