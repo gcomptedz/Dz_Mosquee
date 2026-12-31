@@ -247,8 +247,6 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    // ============ TÉLÉCOMMANDE ============
-
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_MENU) { showSettingsDialog(); return true }
         if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
@@ -272,8 +270,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun fontScale(): Float = prefs.getFloat("font_scale", 1.0f).coerceIn(0.7f, 1.4f)
     private fun sp(base: Float): Float = base * fontScale()
-
-    // ============ BACKUP 1ER LANCEMENT ============
 
     private fun handleFirstLaunchBackup() {
         if (prefs.getBoolean("first_launch_backup_checked", false)) return
@@ -770,8 +766,6 @@ class MainActivity : AppCompatActivity() {
         else { rootFrame.background = null; rootFrame.setBackgroundColor(Color.BLACK) }
     }
 
-    // ============ UI ============
-
     private fun roundIconButton(symbol: String, sizeDp: Int, onClick: () -> Unit): Button {
         return Button(this).apply {
             text = symbol
@@ -867,7 +861,6 @@ class MainActivity : AppCompatActivity() {
         }
         mainBg.addView(alertText)
 
-        // Ligne centrale (horloge + prochaine prière) — masquée en mode Tableau
         clockRowContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1148,6 +1141,7 @@ class MainActivity : AppCompatActivity() {
     private fun modeDisplayLabel(mode: String): String = when (mode) {
         "TV Mosquée" -> tr(getString(R.string.mode_tv), "شاشة المسجد", "Mosque TV")
         "Tableau" -> tr(getString(R.string.mode_table), "جدول", "Table")
+        "Tableau Radio" -> tr("Tableau Radio", "جدول المسجد", "Mosque Table")
         else -> tr(getString(R.string.mode_cards), "بطاقات", "Cards")
     }
 
@@ -1174,8 +1168,6 @@ class MainActivity : AppCompatActivity() {
         if (cached.exists() && cached.length() > 0L) BitmapFactory.decodeFile(cached.absolutePath)?.let { return it }
         return try { assets.open("logos/$filename").use { BitmapFactory.decodeStream(it) } } catch (_: Exception) { null }
     }
-
-    // ============ ÉCRAN DURÉES ============
 
     private fun durationSummaryText(): String {
         val p = listOf(
@@ -1299,8 +1291,6 @@ class MainActivity : AppCompatActivity() {
         return row
     }
 
-    // ============ DOUA ============
-
     private fun rotateDouaIfNeeded(nowElapsedMs: Long) {
         val arr = douasArray ?: return
         if (arr.length() == 0) return
@@ -1327,8 +1317,6 @@ class MainActivity : AppCompatActivity() {
             bannerText.animate().alpha(1f).setDuration(400L).start()
         }.start()
     }
-
-    // ============ OVERLAY ============
 
     private fun formatHijriFallback(): String =
         normalizeDigits(tr(getString(R.string.hijri_fallback), "الجزائر — 1448 هـ", "Algeria — 1448 AH"))
@@ -1525,8 +1513,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ============ BOUCLE PRINCIPALE ============
-
     private fun updateClockAndPrayers() {
         val elapsed = SystemClock.elapsedRealtime()
         rotateDouaIfNeeded(elapsed)
@@ -1651,13 +1637,8 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // En mode Tableau, on masque l'horloge numérique + Next prayer du haut (doublon)
         val mode = prefs.getString("display_mode", "Cartes") ?: "Cartes"
-        if (mode == "Tableau") {
-            clockRowContainer.visibility = View.GONE
-        } else {
-            clockRowContainer.visibility = View.VISIBLE
-        }
+        clockRowContainer.visibility = if (mode == "Tableau" || mode == "Tableau Radio") View.GONE else View.VISIBLE
 
         if (hhmm == lastMinuteRendered && displayHost.childCount > 0) return
         lastMinuteRendered = hhmm
@@ -1693,8 +1674,6 @@ class MainActivity : AppCompatActivity() {
         return normalizeDigits(tr("+${min}m", "+${min}د", "+${min}m"))
     }
 
-    // ============ AFFICHAGE DES MODES ============
-
     private fun renderDisplayMode(prayers: List<Triple<String, String, String>>, nextIdx: Int, defaultsIqamah: Map<String, Int>) {
         val c = themeColors()
         val mode = prefs.getString("display_mode", "Cartes") ?: "Cartes"
@@ -1716,8 +1695,172 @@ class MainActivity : AppCompatActivity() {
         val isRtl = isArabic()
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         when (mode) {
+            "Tableau Radio" -> {
+                // ===== NOUVEAU MODE MOSQUÉE (inspiré de l'image : colonne gauche 5 prières + grand compte à rebours vert à droite) =====
+                val rootRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#0A4A5A"))
+                        cornerRadius = 16f
+                        setStroke(2, Color.parseColor("#E5B842"))
+                    }
+                    setPadding(18, 14, 18, 14)
+                    layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                }
+
+                // Colonne gauche : 5 prières obligatoires
+                val leftCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.42f)
+                }
+                val fiveKeys = listOf("fajr", "dohr", "asr", "maghrib", "icha")
+                for (k in fiveKeys) {
+                    val p = prayers.firstOrNull { it.first == k } ?: continue
+                    val box = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor("#0B2238"))
+                            cornerRadius = 8f
+                            setStroke(1, Color.parseColor("#4FA3C7"))
+                        }
+                        setPadding(10, 8, 10, 8)
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { setMargins(0, 4, 0, 4) }
+                        setOnClickListener {
+                            if (prayerEditMode) showPrayerIqamahDialog(k, p.second, defaultsIqamah[k] ?: 10)
+                        }
+                    }
+                    val timeTxt = TextView(this).apply {
+                        text = normalizeDigits(p.third)
+                        textSize = sp(28f); setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(Color.parseColor("#B8FF9A"))
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) layoutDirection = View.LAYOUT_DIRECTION_LTR
+                    }
+                    val nameTxt = TextView(this).apply {
+                        text = p.second
+                        textSize = sp(20f); setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(Color.parseColor("#DCEFFF"))
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                    box.addView(timeTxt)
+                    box.addView(nameTxt)
+                    leftCol.addView(box)
+                }
+                rootRow.addView(leftCol)
+
+                // Colonne droite : mosquée, dates, grand compte à rebours vert, horloge
+                val rightCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.58f)
+                    setPadding(18, 0, 0, 0)
+                }
+
+                val mosqueTitle = TextView(this).apply {
+                    text = prefs.getString("mosque_name", getString(R.string.default_mosque_name))
+                    textSize = sp(20f); setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#DCEFFF")); gravity = Gravity.CENTER
+                }
+                rightCol.addView(mosqueTitle)
+
+                val nowDate = Date()
+                val dateLocale = when (langCode()) { "ar" -> Locale("ar"); "en" -> Locale.ENGLISH; else -> Locale.FRENCH }
+                val grDateTxt = TextView(this).apply {
+                    text = normalizeDigits(SimpleDateFormat("d MMMM yyyy", dateLocale).apply { timeZone = tz }.format(nowDate))
+                    textSize = sp(16f); setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#DCEFFF")); gravity = Gravity.CENTER
+                }
+                rightCol.addView(grDateTxt)
+
+                val hijriForRadio = hijriText.text.toString()
+                if (hijriForRadio.isNotBlank()) {
+                    val hTxt = TextView(this).apply {
+                        text = hijriForRadio
+                        textSize = sp(16f); setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(Color.parseColor("#FFE07A")); gravity = Gravity.CENTER
+                    }
+                    rightCol.addView(hTxt)
+                }
+
+                // Calcul du compte à rebours (Iqamah de la prière active ou Adhan de la prochaine)
+                val nowSec = (System.currentTimeMillis() / 1000L) % 86400L
+                val nowMin = parseTimeToMinutes(normalizeDigits(SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }.format(nowDate))) ?: 0
+                var labelCountdown = tr("الوقت المتبقي للإقامة", "الوقت المتبقي للإقامة", "Time left for Iqamah")
+                var countdownSec: Long = 0L
+
+                // 1) Chercher une prière dont l'Adhan est passé et l'Iqamah à venir
+                var foundIqamah = false
+                for (k in fiveKeys) {
+                    val p = prayers.firstOrNull { it.first == k } ?: continue
+                    val adhanMin = parseTimeToMinutes(p.third) ?: continue
+                    val iqMin = adhanMin + iqamahOffset(k, defaultsIqamah[k] ?: 10)
+                    if (nowMin in adhanMin until iqMin) {
+                        val iqEpoch = startOfDayEpochMs(System.currentTimeMillis()) + iqMin * 60_000L
+                        countdownSec = ((iqEpoch - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+                        labelCountdown = tr("الوقت المتبقي للإقامة", "الوقت المتبقي للإقامة", "Time left for Iqamah")
+                        foundIqamah = true
+                        break
+                    }
+                }
+                // 2) Sinon, compte à rebours vers la prochaine prière
+                if (!foundIqamah) {
+                    if (nextIdx != -1) {
+                        val nextAdhanMin = parseTimeToMinutes(prayers[nextIdx].third) ?: nowMin
+                        val diffMin = (nextAdhanMin - nowMin).coerceAtLeast(0)
+                        countdownSec = diffMin * 60L - (nowSec % 60L)
+                        labelCountdown = tr("الوقت المتبقي للأذان", "الوقت المتبقي للأذان", "Time left for Adhan")
+                    }
+                }
+
+                val cdLabel = TextView(this).apply {
+                    text = labelCountdown
+                    textSize = sp(18f); setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#FFE07A")); gravity = Gravity.CENTER
+                    setPadding(0, 8, 0, 4)
+                }
+                rightCol.addView(cdLabel)
+
+                val cdBox = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#071826"))
+                        cornerRadius = 12f
+                        setStroke(2, Color.parseColor("#1F4E66"))
+                    }
+                    setPadding(24, 12, 24, 12)
+                }
+                val cdValue = TextView(this).apply {
+                    text = formatMmSs(countdownSec)
+                    textSize = sp(78f); setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#22FF44"))
+                    gravity = Gravity.CENTER
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) layoutDirection = View.LAYOUT_DIRECTION_LTR
+                }
+                cdBox.addView(cdValue)
+                rightCol.addView(cdBox)
+
+                val liveClock = TextView(this).apply {
+                    text = normalizeDigits(SimpleDateFormat("HH:mm:ss", Locale.US).apply { timeZone = tz }.format(nowDate))
+                    textSize = sp(32f); setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                    setPadding(0, 8, 0, 0)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) layoutDirection = View.LAYOUT_DIRECTION_LTR
+                }
+                rightCol.addView(liveClock)
+
+                rootRow.addView(rightCol)
+                displayHost.addView(rootRow)
+            }
+
             "Tableau" -> {
-                // Mode Tableau : horloge analogique (sans digitale ni Next prayer du haut)
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -1726,7 +1869,6 @@ class MainActivity : AppCompatActivity() {
                     }
                     setPadding(16, 12, 16, 12)
                 }
-
                 val leftPanel = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
@@ -1962,8 +2104,6 @@ class MainActivity : AppCompatActivity() {
         return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
 
-    // ============ PARAMÈTRES ============
-
     private fun showSettingsDialog() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2103,7 +2243,7 @@ class MainActivity : AppCompatActivity() {
         }
         layout.addView(themeBtn)
 
-        val modes = arrayOf("Cartes", "Tableau")
+        val modes = arrayOf("Cartes", "Tableau", "Tableau Radio")
         var selectedMode = prefs.getString("display_mode", "Cartes") ?: "Cartes"
         val modeBtn = Button(this).apply {
             text = tr("Affichage : ", "العرض: ", "Display: ") + modeDisplayLabel(selectedMode)
@@ -2257,8 +2397,6 @@ class MainActivity : AppCompatActivity() {
             showSettingsDialog()
         }
     }
-
-    // ============ TÉLÉCHARGEMENTS ============
 
     private fun downloadSchedulesFromGitHub(silentIfOffline: Boolean) {
         val rawUrl = "https://raw.githubusercontent.com/gcomptedz/Dz_Mosquee/main/schedules/Times-1448.json"
@@ -2560,10 +2698,6 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-/**
- * Horloge analogique avec aiguilles heures/minutes/secondes.
- * Auto-rafraîchie toutes les secondes via Handler interne.
- */
 class AnalogClockView(context: Context) : View(context) {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -2614,7 +2748,6 @@ class AnalogClockView(context: Context) : View(context) {
         canvas.drawCircle(cx, cy, r, paintBg)
         canvas.drawCircle(cx, cy, r, paintRing)
 
-        // 12 graduations
         for (i in 0 until 12) {
             val angle = Math.toRadians((i * 30 - 90).toDouble())
             val inner = if (i % 3 == 0) r - 18f else r - 10f
@@ -2634,31 +2767,10 @@ class AnalogClockView(context: Context) : View(context) {
         val minuteAngle = Math.toRadians(((minute + second / 60f) * 6f - 90f).toDouble())
         val secondAngle = Math.toRadians((second * 6f - 90f).toDouble())
 
-        canvas.drawLine(
-            cx, cy,
-            cx + (cos(hourAngle) * r * 0.45f).toFloat(),
-            cy + (sin(hourAngle) * r * 0.45f).toFloat(),
-            paintHour
-        )
-        canvas.drawLine(
-            cx, cy,
-            cx + (cos(minuteAngle) * r * 0.65f).toFloat(),
-            cy + (sin(minuteAngle) * r * 0.65f).toFloat(),
-            paintMinute
-        )
-        canvas.drawLine(
-            cx, cy,
-            cx + (cos(secondAngle) * r * 0.75f).toFloat(),
-            cy + (sin(secondAngle) * r * 0.75f).toFloat(),
-            paintSecond
-        )
-        // queue de l'aiguille des secondes
-        canvas.drawLine(
-            cx, cy,
-            cx - (cos(secondAngle) * r * 0.15f).toFloat(),
-            cy - (sin(secondAngle) * r * 0.15f).toFloat(),
-            paintSecond
-        )
+        canvas.drawLine(cx, cy, cx + (cos(hourAngle) * r * 0.45f).toFloat(), cy + (sin(hourAngle) * r * 0.45f).toFloat(), paintHour)
+        canvas.drawLine(cx, cy, cx + (cos(minuteAngle) * r * 0.65f).toFloat(), cy + (sin(minuteAngle) * r * 0.65f).toFloat(), paintMinute)
+        canvas.drawLine(cx, cy, cx + (cos(secondAngle) * r * 0.75f).toFloat(), cy + (sin(secondAngle) * r * 0.75f).toFloat(), paintSecond)
+        canvas.drawLine(cx, cy, cx - (cos(secondAngle) * r * 0.15f).toFloat(), cy - (sin(secondAngle) * r * 0.15f).toFloat(), paintSecond)
         canvas.drawCircle(cx, cy, 8f, paintHour)
     }
 }
