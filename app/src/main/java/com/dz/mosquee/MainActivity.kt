@@ -3,7 +3,6 @@ package com.dz.mosquee
 import android.Manifest
 import android.app.AlertDialog
 import android.app.DatePickerDialog
-import android.widget.NumberPicker
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
@@ -38,6 +37,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.NumberPicker
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -101,7 +101,9 @@ class MainActivity : AppCompatActivity() {
     private var lastCompletedCycleKey: String = ""
 
     private lateinit var rootFrame: FrameLayout
+    private lateinit var mainRoot: LinearLayout
     private lateinit var mainBg: LinearLayout
+    private lateinit var bottomBar: LinearLayout
     private lateinit var overlayContainer: LinearLayout
     private lateinit var overlayTitle: TextView
     private lateinit var overlayImage: ImageView
@@ -141,6 +143,9 @@ class MainActivity : AppCompatActivity() {
     private var lastMinuteRendered = ""
     private val bootRefMs = SystemClock.elapsedRealtime()
     private var fallbackStartEpochMs = 0L
+
+    private var settingsDialogOpen = false
+    private var settingsDialog: AlertDialog? = null
 
     private val defaultWilayas = listOf(
         "adrar", "chlef", "laghouat", "oum el bouaghi", "batna",
@@ -448,13 +453,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ============ PLEIN ÉCRAN ============
+    // ============ PLEIN ÉCRAN CORRIGÉ ============
 
     private fun applyFullscreen() {
         val enabled = prefs.getBoolean("fullscreen_enabled", true)
         if (enabled) {
+            // Ne PAS utiliser FLAG_LAYOUT_NO_LIMITS : cela cache la bottomBar sous la barre système.
             window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
@@ -550,6 +556,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun localBackupFile(): File = File(filesDir, "dz_mosquee_backup.json")
+
+    /** Lit le champ "version" d'un JSON ; fallback date modif ; "?" si absent/corrompu. */
+    private fun jsonFileVersion(file: File): String {
+        if (!file.exists() || file.length() == 0L) return "?"
+        return try {
+            val root = JSONObject(file.readText())
+            val v = root.optString("version", "").trim()
+            if (v.isNotBlank()) v
+            else SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
+                .format(Date(file.lastModified()))
+        } catch (_: Exception) {
+            "?"
+        }
+    }
 
     // ============ BACKUP ============
 
@@ -797,6 +817,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyLanguageDirection() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
             mainBg.layoutDirection = if (isArabic()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            bottomBar.layoutDirection = if (isArabic()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             overlayContainer.layoutDirection = if (isArabic()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             overlayPrayerBar.layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
@@ -881,9 +902,19 @@ class MainActivity : AppCompatActivity() {
     private fun buildUi() {
         rootFrame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
 
+        // Conteneur vertical : ScrollView (weight 1) + bottomBar fixe en bas
+        mainRoot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        // --- Contenu scrollable ---
         mainBg = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(36, 22, 36, 18)
+            setPadding(36, 22, 36, 10)
         }
 
         val topBar = LinearLayout(this).apply {
@@ -962,13 +993,31 @@ class MainActivity : AppCompatActivity() {
         }
         mainBg.addView(bannerText)
 
-        val bottomBar = LinearLayout(this).apply {
+        // ScrollView occupe tout l'espace disponible au-dessus de la bottomBar
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+            addView(mainBg)
+        }
+        mainRoot.addView(scroll)
+
+        // --- BottomBar fixe en bas ---
+        bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL; setPadding(0, 18, 0, 0)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(28, 10, 28, 18)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
         val statusBox = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 16, 0)
+            gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 12, 0)
         }
         statusDot = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(14, 14).apply { setMargins(0, 0, 8, 0) }
@@ -1003,12 +1052,9 @@ class MainActivity : AppCompatActivity() {
         bottomBar.addView(prayerEditBtn)
         bottomBar.addView(durationsBtn)
         bottomBar.addView(settingsBtn)
-        mainBg.addView(bottomBar)
+        mainRoot.addView(bottomBar)
 
-        rootFrame.addView(ScrollView(this).apply {
-            isFillViewport = true
-            addView(mainBg)
-        })
+        rootFrame.addView(mainRoot)
 
         overlayContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1070,14 +1116,13 @@ class MainActivity : AppCompatActivity() {
             text = tr("← Retour", "← رجوع", "← Back")
             setOnClickListener {
                 if (durationsEditing) {
-                    // quitte sans sauvegarder
                     durationsEditing = false
                     durationsEditBtn.text = tr("✏️ Modifier", "✏️ تعديل", "✏️ Edit")
                     durationsSummary.visibility = View.VISIBLE
                     durationsEditHost.removeAllViews()
                 }
                 durationsContainer.visibility = View.GONE
-                mainBg.visibility = View.VISIBLE
+                mainRoot.visibility = View.VISIBLE
             }
         }
         val durTitle = TextView(this).apply {
@@ -1105,7 +1150,6 @@ class MainActivity : AppCompatActivity() {
         durationsContainer.addView(durationsEditBtn)
         durationsContainer.addView(ScrollView(this).apply { addView(durationsEditHost) })
 
-        // Double-clic + appui long sur la zone Durées (hors boutons) pour entrer en édition
         val enterEdit = View.OnClickListener {
             val nowMs = SystemClock.elapsedRealtime()
             val isDouble = nowMs - lastDurationsClickMs < 400L
@@ -1158,6 +1202,7 @@ class MainActivity : AppCompatActivity() {
         val c = themeColors()
         val hasBg = !(prefs.getString("bg_file", "") ?: "").isBlank() && prefs.getString("bg_file", "") != "none"
         mainBg.setBackgroundColor(if (hasBg) Color.parseColor("#88000000") else c["bg"]!!)
+        bottomBar.setBackgroundColor(c["bg"]!!)
         overlayContainer.setBackgroundColor(Color.parseColor("#050B18"))
         durationsContainer.setBackgroundColor(c["bg"]!!)
         hijriText.setTextColor(c["accent"]!!)
@@ -1253,7 +1298,7 @@ class MainActivity : AppCompatActivity() {
         durationsSummary.visibility = View.VISIBLE
         durationsEditHost.removeAllViews()
         durationsContainer.visibility = View.VISIBLE
-        mainBg.visibility = View.GONE
+        mainRoot.visibility = View.GONE
         lastDurationsClickMs = 0L
     }
 
@@ -1419,7 +1464,7 @@ class MainActivity : AppCompatActivity() {
             overlayContainer.alpha = 0f; overlayContainer.visibility = View.VISIBLE
             overlayContainer.animate().alpha(1f).setDuration(250L).start()
         } else if (overlayContainer.alpha < 1f) overlayContainer.alpha = 1f
-        mainBg.visibility = View.INVISIBLE
+        mainRoot.visibility = View.INVISIBLE
     }
 
     private fun hideOverlay() {
@@ -1427,7 +1472,7 @@ class MainActivity : AppCompatActivity() {
             overlayContainer.animate().cancel()
             overlayContainer.alpha = 0f; overlayContainer.visibility = View.GONE
         }
-        mainBg.visibility = View.VISIBLE
+        mainRoot.visibility = View.VISIBLE
     }
 
     private fun renderOverlayPrayerBar(prayers: List<Triple<String, String, String>>, activeKey: String) {
@@ -1943,7 +1988,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Modifie uniquement le décalage Iqamah. Les horaires Adhan du calendrier ministériel restent en lecture seule. */
     private fun showPrayerIqamahDialog(key: String, prayerLabel: String, fallback: Int) {
         if (key == "chourouq") return
         val picker = NumberPicker(this).apply {
@@ -2173,22 +2217,38 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        // Boutons téléchargement (y compris le 2e bouton : douas + after salat)
+        // --- Bouton Times-1448.json avec version ---
+        val timesVer = jsonFileVersion(downloadedScheduleFile())
         layout.addView(Button(this).apply {
-            text = tr(getString(R.string.download_schedules), "تحميل Times-1448.json", "Download Times-1448.json")
+            text = tr(
+                "تحميل Times-1448.json (v$timesVer)",
+                "تحميل Times-1448.json (v$timesVer)",
+                "Download Times-1448.json (v$timesVer)"
+            )
             setOnClickListener { downloadSchedulesFromGitHub(silentIfOffline = false) }
         })
+
+        // --- Bouton Douas + After Salat avec versions ---
+        val douasVer = jsonFileVersion(downloadedDouasFile())
+        val afterVer = jsonFileVersion(downloadedAfterSalatFile())
         layout.addView(Button(this).apply {
-            text = tr(getString(R.string.download_douas_all), "تحميل الأذكار + أذكار بعد الصلاة", "Download Douas + After Salat")
+            text = tr(
+                "تحميل الأذكار (v$douasVer) + أذكار بعد الصلاة (v$afterVer)",
+                "تحميل الأذكار (v$douasVer) + أذكار بعد الصلاة (v$afterVer)",
+                "Download Douas (v$douasVer) + After Salat (v$afterVer)"
+            )
             setOnClickListener {
                 downloadDouasFromGitHub(silentIfOffline = false)
                 downloadAfterSalatFromGitHub(silentIfOffline = false)
             }
         })
+
+        // --- Bouton Logos / Backgrounds (sans version) ---
         layout.addView(Button(this).apply {
             text = tr(getString(R.string.download_logos_bg), "تحميل الشعارات والخلفيات", "Download Logos + Backgrounds")
             setOnClickListener { downloadLogosFromGitHub(silentIfOffline = false) }
         })
+
         layout.addView(Button(this).apply {
             text = tr(getString(R.string.backup_save_json), "حفظ نسخة احتياطية JSON", "Save backup JSON")
             setOnClickListener {
@@ -2215,7 +2275,8 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        AlertDialog.Builder(this)
+        settingsDialogOpen = true
+        settingsDialog = AlertDialog.Builder(this)
             .setTitle(tr(getString(R.string.settings_title), "الإعدادات", "Settings"))
             .setView(ScrollView(this).apply { addView(layout) })
             .setPositiveButton(tr(getString(R.string.settings_save), "حفظ", "Save")) { _, _ ->
@@ -2261,7 +2322,18 @@ class MainActivity : AppCompatActivity() {
                 updateClockAndPrayers()
             }
             .setNegativeButton(tr(getString(R.string.settings_close), "إغلاق", "Close"), null)
+            .setOnDismissListener {
+                settingsDialogOpen = false
+                settingsDialog = null
+            }
             .show()
+    }
+
+    private fun refreshSettingsDialogIfOpen() {
+        if (settingsDialogOpen && settingsDialog?.isShowing == true) {
+            settingsDialog?.dismiss()
+            showSettingsDialog()
+        }
     }
 
     // ============ TÉLÉCHARGEMENTS ============
@@ -2281,6 +2353,7 @@ class MainActivity : AppCompatActivity() {
                             rootJson = parsed; lastMinuteRendered = ""
                             updateNetworkIndicator(); updateClockAndPrayers()
                             if (!silentIfOffline) Toast.makeText(this, tr(getString(R.string.schedules_updated), "تم تحديث المواقيت.", "Schedules updated."), Toast.LENGTH_LONG).show()
+                            refreshSettingsDialogIfOpen()
                         }
                         return@thread
                     }
@@ -2309,6 +2382,7 @@ class MainActivity : AppCompatActivity() {
                             updateNetworkIndicator()
                             rotateDouaIfNeeded(SystemClock.elapsedRealtime())
                             if (!silentIfOffline) Toast.makeText(this, tr(getString(R.string.douas_updated), "تم تحديث الأذكار.", "Douas updated."), Toast.LENGTH_LONG).show()
+                            refreshSettingsDialogIfOpen()
                         }
                     }
                 }
@@ -2333,6 +2407,7 @@ class MainActivity : AppCompatActivity() {
                             afterSalatArray = items
                             afterSalatDefaultSec = parsed.optInt("default_duration_seconds", 15).coerceAtLeast(5)
                             if (!silentIfOffline) Toast.makeText(this, tr(getString(R.string.after_salat_updated), "تم تحديث أذكار بعد الصلاة.", "After Salat updated."), Toast.LENGTH_LONG).show()
+                            refreshSettingsDialogIfOpen()
                         }
                     }
                 }
@@ -2433,8 +2508,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-
-    /** Centralise le stockage demandé avant de télécharger l'APK. */
     private fun requestDownloadPermission(apkUrl: String, current: String, latestTag: String, quiet: Boolean) {
         pendingApkUrl = apkUrl
         pendingCurrentVersion = current
@@ -2548,7 +2621,6 @@ class MainActivity : AppCompatActivity() {
                     Uri.fromFile(apkFile)
                 }
             } catch (_: Exception) {
-                // Fallback : copier dans cacheDir/updates, exposé par @xml/file_paths.
                 val cacheUpdatesDir = File(cacheDir, "updates").apply { mkdirs() }
                 val cacheCopy = File(cacheUpdatesDir, apkFile.name)
                 try {
