@@ -15,7 +15,8 @@ object Constants {
         "bejaia", "biskra", "bechar", "blida", "bouira",
         "tamanrasset", "tebessa", "tlemcen", "tiaret", "tizi ouzou",
         "alger", "djelfa", "jijel", "setif", "saida",
-        "skikda", "sidi bel abbes", "annaba", "guelma", "constantine"
+        "skikda", "sidi bel abbes", "annaba", "guelma", "constantine",
+        "mascara", "mostaganem", "oran", "souk ahras"
     )
 
     val defaultBackgrounds = listOf("background1.jpg", "background2.jpg", "background3.jpg")
