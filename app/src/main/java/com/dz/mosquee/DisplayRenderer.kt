@@ -22,6 +22,14 @@ class DisplayRenderer(private val host: MainActivity) {
         val c = host.themeColors()
         val mode = host.prefsRepo.prefs.getString("display_mode", "Cartes") ?: "Cartes"
 
+        // Tableau / Tableau Radio : re-render direct sans fondu (sinon clignote chaque seconde)
+        if (mode == "Tableau" || mode == "Tableau Radio") {
+            host.displayHost.removeAllViews()
+            build(prayers, nextIdx, c, mode)
+            return
+        }
+
+        // Cartes : fondu
         if (host.displayHost.childCount > 0) {
             host.displayHost.animate().cancel()
             host.displayHost.animate()
@@ -57,7 +65,7 @@ class DisplayRenderer(private val host: MainActivity) {
     }
 
     // ============================================================
-    // MODE 1 : CARTES
+    // CARTES
     // ============================================================
     private fun buildCards(
         prayers: List<Triple<String, String, String>>,
@@ -185,7 +193,7 @@ class DisplayRenderer(private val host: MainActivity) {
     }
 
     // ============================================================
-    // MODE 2 : TABLEAU (horloge analogique + tableau 4 colonnes)
+    // TABLEAU (horloge analogique + tableau 4 colonnes)
     // ============================================================
     private fun buildTableau(
         prayers: List<Triple<String, String, String>>,
@@ -204,7 +212,6 @@ class DisplayRenderer(private val host: MainActivity) {
             setPadding(16, 12, 16, 12)
         }
 
-        // ----- Panneau gauche : horloge analogique + date -----
         val leftPanel = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -224,16 +231,9 @@ class DisplayRenderer(private val host: MainActivity) {
         leftPanel.addView(analogView)
 
         val now = Date()
-        val dateLocale = when (host.langCode()) {
-            "ar" -> Locale("ar")
-            "en" -> Locale.ENGLISH
-            else -> Locale.FRENCH
-        }
         val smallDate = TextView(host).apply {
             text = TimeUtils.normalizeDigits(
-                SimpleDateFormat("d MMMM yyyy • EEEE", dateLocale)
-                    .apply { timeZone = Constants.TZ }
-                    .format(now)
+                TimeUtils.formatAlgerianDate(now, withWeekday = true)
             )
             textSize = host.sp(12f)
             gravity = Gravity.CENTER
@@ -243,7 +243,6 @@ class DisplayRenderer(private val host: MainActivity) {
         leftPanel.addView(smallDate)
         row.addView(leftPanel)
 
-        // ----- Panneau droit : bandeau prochaine prière + tableau -----
         val rightPanel = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -266,7 +265,7 @@ class DisplayRenderer(private val host: MainActivity) {
                 .coerceAtLeast(0)
             val remTxt = TimeUtils.normalizeDigits("$rem min")
 
-            val nextBanner = TextView(host).apply {
+            rightPanel.addView(TextView(host).apply {
                 text = if (isRtl) "${prayers[nextIdx].second} للأذان • $remTxt"
                 else "Adhan ${prayers[nextIdx].second} in • $remTxt"
                 textSize = host.sp(20f)
@@ -274,8 +273,7 @@ class DisplayRenderer(private val host: MainActivity) {
                 gravity = Gravity.CENTER
                 setTextColor(c["accent"]!!)
                 setPadding(0, 6, 0, 10)
-            }
-            rightPanel.addView(nextBanner)
+            })
         }
 
         val table = LinearLayout(host).apply {
@@ -291,7 +289,6 @@ class DisplayRenderer(private val host: MainActivity) {
             }
         }
 
-        // Header
         val header = LinearLayout(host).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(4, 4, 4, 8)
@@ -416,7 +413,7 @@ class DisplayRenderer(private val host: MainActivity) {
     }
 
     // ============================================================
-    // MODE 3 : TABLEAU RADIO (style MOSQUÉE)
+    // TABLEAU RADIO (style MOSQUÉE)
     // ============================================================
     private fun buildTableauRadio(
         prayers: List<Triple<String, String, String>>,
@@ -437,7 +434,7 @@ class DisplayRenderer(private val host: MainActivity) {
             }
         }
 
-        // ----- Colonne gauche : 5 prières -----
+        // Colonne gauche : 5 prières
         val leftCol = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -511,7 +508,7 @@ class DisplayRenderer(private val host: MainActivity) {
 
         rootRow.addView(leftCol)
 
-        // ----- Colonne droite : mosquée, dates, compte à rebours, horloge -----
+        // Colonne droite
         val rightCol = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -540,9 +537,7 @@ class DisplayRenderer(private val host: MainActivity) {
 
         rightCol.addView(TextView(host).apply {
             text = TimeUtils.normalizeDigits(
-                SimpleDateFormat("d MMMM yyyy", dateLocale)
-                    .apply { timeZone = Constants.TZ }
-                    .format(nowDate)
+                TimeUtils.formatAlgerianDate(nowDate, withWeekday = false)
             )
             textSize = host.sp(16f)
             setTypeface(Typeface.DEFAULT_BOLD)
@@ -638,7 +633,7 @@ class DisplayRenderer(private val host: MainActivity) {
             setPadding(24, 12, 24, 12)
         }
         cdBox.addView(TextView(host).apply {
-            text = TimeUtils.formatMmSs(countdownSec)
+            text = TimeUtils.formatHourMinSec(countdownSec)
             textSize = host.sp(78f)
             setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.parseColor("#22FF44"))
