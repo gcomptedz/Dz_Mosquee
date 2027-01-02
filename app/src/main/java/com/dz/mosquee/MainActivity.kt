@@ -36,6 +36,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -126,13 +127,8 @@ class MainActivity : AppCompatActivity() {
             updatesManager.loadPendingApkIfExists()
             ensureMinManualClockFloor()
 
-            // 1) Créer les vues
             buildUi()
 
-            // 2) Créer les managers après buildUi (les listeners dans buildUi utilisent dialogs/updatesManager)
-            //    → on initialise les managers AVANT buildUi ? Non : les listeners sont attachés dans buildUi,
-            //    mais ils sont exécutés plus tard (clic). Donc on peut initialiser après, tant que l'utilisateur
-            //    ne clique pas avant la fin de onCreate.
             bgManager = BackgroundManager(this, prefsRepo, scheduleRepo, rootFrame)
             overlayController = OverlayController(
                 this, overlayContainer, overlayTitle, overlayImage,
@@ -141,7 +137,6 @@ class MainActivity : AppCompatActivity() {
             displayRenderer = DisplayRenderer(this)
             dialogs = DialogsAndSettings(this)
 
-            // 3) Initialiser l'état visuel + le reste
             applyLanguageDirection()
             applyTheme()
             bgManager.applyBackground(dynamic = true)
@@ -201,17 +196,10 @@ class MainActivity : AppCompatActivity() {
         handler.post(tickRunnable)
     }
 
-    override fun onPause() {
-        handler.removeCallbacks(tickRunnable)
-        super.onPause()
-    }
+    override fun onPause() { handler.removeCallbacks(tickRunnable); super.onPause() }
+    override fun onDestroy() { handler.removeCallbacks(tickRunnable); super.onDestroy() }
 
-    override fun onDestroy() {
-        handler.removeCallbacks(tickRunnable)
-        super.onDestroy()
-    }
-
-    // ============ HELPERS PARTAGÉS ============
+    // ============ HELPERS ============
 
     fun langCode(): String = prefsRepo.prefs.getString("lang", "ar") ?: "ar"
     fun isArabic(): Boolean = langCode() == "ar"
@@ -271,12 +259,11 @@ class MainActivity : AppCompatActivity() {
     fun showPrayerIqamahDialog(key: String, prayerLabel: String, fallback: Int) {
         dialogs.showPrayerIqamahDialog(key, prayerLabel, fallback)
     }
-
     fun showSettingsDialog() { dialogs.showSettingsDialog() }
     fun showDurationsScreen() { dialogs.showDurationsScreen() }
     fun toggleDurationsEditing() { dialogs.toggleDurationsEditing() }
 
-    // ============ BACKUP 1ER LANCEMENT ============
+    // ============ BACKUP ============
 
     private fun handleFirstLaunchBackup() {
         if (prefsRepo.prefs.getBoolean("first_launch_backup_checked", false)) return
@@ -566,7 +553,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(22, 16, 22, 8)
         }
 
-        // --- TopBar ---
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -593,11 +579,11 @@ class MainActivity : AppCompatActivity() {
         }
         dateText = TextView(this).apply {
             textSize = sp(16f); gravity = Gravity.CENTER
-            setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE)
+            setTypeface(Typeface.DEFAULT_BOLD); setTextColor(Color.WHITE)
         }
         mosqueText = TextView(this).apply {
             textSize = sp(18f); gravity = Gravity.CENTER
-            setTypeface(typeface, Typeface.BOLD)
+            setTypeface(Typeface.DEFAULT_BOLD)
         }
         hijriText = TextView(this).apply {
             textSize = sp(15f); gravity = Gravity.CENTER
@@ -625,7 +611,6 @@ class MainActivity : AppCompatActivity() {
         }
         mainBg.addView(alertText)
 
-        // --- Ligne horloge + prochaine prière ---
         clockRowContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -641,13 +626,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         clockText = TextView(this).apply {
-            textSize = sp(92f); setTypeface(typeface, Typeface.BOLD)
+            textSize = sp(92f); setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.WHITE); includeFontPadding = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1)
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
         secondsText = TextView(this).apply {
-            textSize = sp(38f); setTypeface(typeface, Typeface.BOLD)
+            textSize = sp(38f); setTypeface(Typeface.DEFAULT_BOLD)
             setPadding(6, 0, 0, 0)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1)
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -667,7 +652,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         nextPrayerCountdown = TextView(this).apply {
-            textSize = sp(32f); setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
+            textSize = sp(32f); setTypeface(Typeface.DEFAULT_BOLD); gravity = Gravity.CENTER
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1)
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
@@ -680,7 +665,6 @@ class MainActivity : AppCompatActivity() {
 
         mainBg.addView(clockRowContainer)
 
-        // --- Host cartes ---
         displayHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -690,7 +674,6 @@ class MainActivity : AppCompatActivity() {
         }
         mainBg.addView(displayHost)
 
-        // --- Bandeau doua ---
         bannerText = TextView(this).apply {
             textSize = sp(17f); gravity = Gravity.CENTER; setPadding(16, 10, 16, 10)
             layoutParams = LinearLayout.LayoutParams(
@@ -709,7 +692,6 @@ class MainActivity : AppCompatActivity() {
         }
         mainRoot.addView(scroll)
 
-        // --- BottomBar ---
         bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -746,7 +728,6 @@ class MainActivity : AppCompatActivity() {
 
         rootFrame.addView(mainRoot)
 
-        // --- Overlay ---
         overlayContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -761,7 +742,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
         overlayTitle = TextView(this).apply {
-            textSize = sp(30f); setTypeface(typeface, Typeface.BOLD)
+            textSize = sp(30f); setTypeface(Typeface.DEFAULT_BOLD)
             gravity = Gravity.CENTER; setPadding(0, 0, 0, 14)
         }
         overlayImage = ImageView(this).apply {
@@ -770,13 +751,13 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         overlayText = TextView(this).apply {
-            textSize = sp(96f); setTypeface(typeface, Typeface.BOLD)
+            textSize = sp(96f); setTypeface(Typeface.DEFAULT_BOLD)
             gravity = Gravity.CENTER; setPadding(16, 8, 16, 8)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
                 .apply { gravity = Gravity.CENTER }
         }
         overlaySubText = TextView(this).apply {
-            textSize = sp(24f); setTypeface(typeface, Typeface.BOLD)
+            textSize = sp(24f); setTypeface(Typeface.DEFAULT_BOLD)
             gravity = Gravity.CENTER; setPadding(16, 4, 16, 16)
         }
         overlayPrayerBar = LinearLayout(this).apply {
@@ -794,7 +775,6 @@ class MainActivity : AppCompatActivity() {
         overlayContainer.addView(overlaySubText)
         overlayContainer.addView(overlayPrayerBar)
 
-        // --- Écran Durées ---
         durationsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -822,7 +802,7 @@ class MainActivity : AppCompatActivity() {
         }
         val durTitle = TextView(this).apply {
             text = tr("Durées des phases et Iqamah", "مدد المراحل والإقامة", "Phase & Iqamah durations")
-            textSize = sp(26f); setTypeface(typeface, Typeface.BOLD)
+            textSize = sp(26f); setTypeface(Typeface.DEFAULT_BOLD)
             gravity = Gravity.CENTER; setPadding(0, 8, 0, 8)
         }
         durationsSummary = TextView(this).apply {
@@ -910,9 +890,14 @@ class MainActivity : AppCompatActivity() {
         val dateLocale = when (langCode()) {
             "ar" -> Locale("ar"); "en" -> Locale.ENGLISH; else -> Locale.FRENCH
         }
-        dateText.text = TimeUtils.normalizeDigits(
-            SimpleDateFormat("EEEE d MMMM yyyy", dateLocale).apply { timeZone = Constants.TZ }.format(now)
-        )
+        dateText.text = if (langCode() == "ar") {
+            TimeUtils.normalizeDigits(TimeUtils.formatAlgerianDate(now, withWeekday = true))
+        } else {
+            TimeUtils.normalizeDigits(
+                SimpleDateFormat("EEEE d MMMM yyyy", dateLocale)
+                    .apply { timeZone = Constants.TZ }.format(now)
+            )
+        }
         mosqueText.text = prefsRepo.prefs.getString("mosque_name", getString(R.string.default_mosque_name))
 
         val days = scheduleRepo.rootJson?.optJSONArray("days")
@@ -925,9 +910,9 @@ class MainActivity : AppCompatActivity() {
         if (prefsRepo.prefs.getBoolean("dynamic_bg_enabled", false)) {
             val key = bgManager.hijriOccasionKey(matchedDay) + "|" +
                     bgManager.dayPeriodKey(
-                        java.util.Calendar.getInstance(Constants.TZ)
+                        Calendar.getInstance(Constants.TZ)
                             .apply { timeInMillis = effectiveMs }
-                            .get(java.util.Calendar.HOUR_OF_DAY)
+                            .get(Calendar.HOUR_OF_DAY)
                     )
             if (key != lastDynamicBgKey) {
                 lastDynamicBgKey = key
@@ -1016,7 +1001,8 @@ class MainActivity : AppCompatActivity() {
         clockRowContainer.visibility =
             if (mode == "Tableau" || mode == "Tableau Radio") View.GONE else View.VISIBLE
 
-        if (hhmm == lastMinuteRendered && displayHost.childCount > 0) return
+        val needsPerSecondRefresh = mode == "Tableau" || mode == "Tableau Radio"
+        if (!needsPerSecondRefresh && hhmm == lastMinuteRendered && displayHost.childCount > 0) return
         lastMinuteRendered = hhmm
         displayRenderer.render(prayers, nextIdx)
     }
