@@ -97,6 +97,25 @@ class ScheduleRepository(private val ctx: Context, private val prefsRepo: PrefsR
         return "--:--"
     }
 
+    /**
+     * Retourne l'offset (en minutes) pour une wilaya, un mois hégirien et une prière.
+     * Structure attendue :
+     * "wilaya_offsets_minutes": { "blida": { "7": { "fajr": 1, ... }, "8": {...}, "9": {...} } }
+     * Aucun fallback : retourne 0 si absent.
+     */
+    fun getWilayaOffset(wilaya: String, hijriMonth: Int, prayerKey: String): Int {
+        val offsetsRoot = rootJson?.optJSONObject("wilaya_offsets_minutes") ?: return 0
+        val wilayaObj = offsetsRoot.optJSONObject(wilaya.lowercase(Locale.US)) ?: return 0
+        val monthObj = wilayaObj.optJSONObject(hijriMonth.toString()) ?: return 0
+        val keys = when (prayerKey) {
+            "dohr" -> listOf("dohr", "dhuhr")
+            "icha" -> listOf("icha", "isha")
+            else -> listOf(prayerKey)
+        }
+        for (k in keys) if (monthObj.has(k)) return monthObj.optInt(k, 0)
+        return 0
+    }
+
     fun getAvailableWilayas(): List<String> {
         val offsetsObj = rootJson?.optJSONObject("wilaya_offsets_minutes")
         if (offsetsObj != null && offsetsObj.length() > 0) {
