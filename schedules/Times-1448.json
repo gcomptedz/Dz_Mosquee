@@ -710,4 +710,131 @@
       "fajr": 8, "chourouq": 8, "dohr": 8, "asr": 11, "maghrib": 11, "icha": 11
     }
   }
+  "wilaya_offsets_minutes": {
+  "alger": {
+    "7": { "fajr": 0, "chourouq": 0, "dohr": 0, "asr": 0, "maghrib": 0, "icha": 0 },
+    "8": { "fajr": 0, "chourouq": 0, "dohr": 0, "asr": 0, "maghrib": 0, "icha": 0 },
+    "9": { "fajr": 0, "chourouq": 0, "dohr": 0, "asr": 0, "maghrib": 0, "icha": 0 }
+  },
+  "blida": {
+    "7": { "fajr": 1, "chourouq": 1, "dohr": 1, "asr": 2, "maghrib": 2, "icha": 2 },
+    "8": { "fajr": 1, "chourouq": 2, "dohr": 2, "asr": 2, "maghrib": 2, "icha": 2 },
+    "9": { "fajr": 2, "chourouq": 1, "dohr": 1, "asr": 2, "maghrib": 2, "icha": 2 }
+  },
+  "boumerdes": {
+    "7": { "fajr": 1, "chourouq": 1, "dohr": 1, "asr": 2, "maghrib": 2, "icha": 2 },
+    "8": { "fajr": 1, "chourouq": 2, "dohr": 2, "asr": 2, "maghrib": 2, "icha": 2 },
+    "9": { "fajr": 2, "chourouq": 1, "dohr": 1, "asr": 2, "maghrib": 2, "icha": 2 }
+  },
+  "tipaza": {
+    "7": { "fajr": 1, "chourouq": 2, "dohr": 2, "asr": 3, "maghrib": 3, "icha": 3 },
+    "8": { "fajr": 2, "chourouq": 3, "dohr": 3, "asr": 4, "maghrib": 4, "icha": 4 },
+    "9": { "fajr": 2, "chourouq": 2, "dohr": 2, "asr": 3, "maghrib": 3, "icha": 3 }
+  },
+  "tizi ouzou": {
+    "7": { "fajr": 1, "chourouq": 1, "dohr": 1, "asr": 2, "maghrib": 2, "icha": 2 },
+    "8": { "fajr": 1, "chourouq": 2, "dohr": 2, "asr": 2, "maghrib": 2, "icha": 2 },
+    "9": { "fajr": 2, "chourouq": 2, "dohr": 2, "asr": 3, "maghrib": 3, "icha": 3 }
+  },
+  "bouira": {
+    "7": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 },
+    "8": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 },
+    "9": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 }
+  },
+  "medea": {
+    "7": { "fajr": 3, "chourouq": 4, "dohr": 4, "asr": 6, "maghrib": 6, "icha": 6 },
+    "8": { "fajr": 3, "chourouq": 4, "dohr": 4, "asr": 6, "maghrib": 6, "icha": 6 },
+    "9": { "fajr": 3, "chourouq": 4, "dohr": 5, "asr": 6, "maghrib": 6, "icha": 6 }
+  },
+  "djelfa": {
+    "7": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 },
+    "8": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 },
+    "9": { "fajr": -1, "chourouq": -1, "dohr": -1, "asr": -1, "maghrib": -1, "icha": -1 }
+  },
+  "msila": {
+    "7": { "fajr": -3, "chourouq": -3, "dohr": -3, "asr": -3, "maghrib": -3, "icha": -3 },
+    "8": { "fajr": -3, "chourouq": -3, "dohr": -3, "asr": -3, "maghrib": -3, "icha": -3 },
+    "9": { "fajr": -3, "chourouq": -3, "dohr": -3, "asr": -3, "maghrib": -3, "icha": -3 }
+  },
+  "setif": {
+    "7": { "fajr": -4, "chourouq": -4, "dohr": -5, "asr": -6, "maghrib": -6, "icha": -5 },
+    "8": { "fajr": -4, "chourouq": -4, "dohr": -5, "asr": -6, "maghrib": -6, "icha": -5 },
+    "9": { "fajr": -4, "chourouq": -4, "dohr": -5, "asr": -6, "maghrib": -6, "icha": -5 }
+  },
+  "jijel": {
+    "7": { "fajr": -7, "chourouq": -7, "dohr": -6, "asr": -6, "maghrib": -6, "icha": -6 },
+    "8": { "fajr": -7, "chourouq": -7, "dohr": -6, "asr": -6, "maghrib": -6, "icha": -6 },
+    "9": { "fajr": -7, "chourouq": -7, "dohr": -6, "asr": -6, "maghrib": -6, "icha": -6 }
+  },
+  "skikda": {
+    "7": { "fajr": -10, "chourouq": -10, "dohr": -10, "asr": -10, "maghrib": -10, "icha": -10 },
+    "8": { "fajr": -10, "chourouq": -10, "dohr": -10, "asr": -10, "maghrib": -10, "icha": -10 },
+    "9": { "fajr": -10, "chourouq": -10, "dohr": -10, "asr": -10, "maghrib": -10, "icha": -10 }
+  },
+  "constantine": {
+    "7": { "fajr": -12, "chourouq": -12, "dohr": -12, "asr": -12, "maghrib": -12, "icha": -12 },
+    "8": { "fajr": -12, "chourouq": -12, "dohr": -12, "asr": -12, "maghrib": -12, "icha": -12 },
+    "9": { "fajr": -12, "chourouq": -12, "dohr": -12, "asr": -12, "maghrib": -12, "icha": -12 }
+  },
+  "guelma": {
+    "7": { "fajr": -13, "chourouq": -13, "dohr": -12, "asr": -12, "maghrib": -12, "icha": -12 },
+    "8": { "fajr": -13, "chourouq": -13, "dohr": -12, "asr": -12, "maghrib": -12, "icha": -12 },
+    "9": { "fajr": -13, "chourouq": -13, "dohr": -12, "asr": -12, "maghrib": -12, "icha": -12 }
+  },
+  "annaba": {
+    "7": { "fajr": -15, "chourouq": -15, "dohr": -14, "asr": -14, "maghrib": -14, "icha": -14 },
+    "8": { "fajr": -15, "chourouq": -15, "dohr": -14, "asr": -14, "maghrib": -14, "icha": -14 },
+    "9": { "fajr": -15, "chourouq": -15, "dohr": -14, "asr": -14, "maghrib": -14, "icha": -14 }
+  },
+  "tebessa": {
+    "7": { "fajr": -17, "chourouq": -16, "dohr": -16, "asr": -16, "maghrib": -16, "icha": -16 },
+    "8": { "fajr": -17, "chourouq": -17, "dohr": -17, "asr": -17, "maghrib": -17, "icha": -17 },
+    "9": { "fajr": -17, "chourouq": -17, "dohr": -17, "asr": -17, "maghrib": -17, "icha": -17 }
+  },
+  "souk ahras": {
+    "7": { "fajr": -19, "chourouq": -18, "dohr": -18, "asr": -18, "maghrib": -18, "icha": -18 },
+    "8": { "fajr": -19, "chourouq": -19, "dohr": -18, "asr": -18, "maghrib": -18, "icha": -18 },
+    "9": { "fajr": -19, "chourouq": -19, "dohr": -18, "asr": -18, "maghrib": -18, "icha": -18 }
+  },
+  "batna": {
+    "7": { "fajr": -17, "chourouq": -17, "dohr": -17, "asr": -17, "maghrib": -17, "icha": -17 },
+    "8": { "fajr": -17, "chourouq": -17, "dohr": -17, "asr": -17, "maghrib": -17, "icha": -17 },
+    "9": { "fajr": -17, "chourouq": -18, "dohr": -18, "asr": -18, "maghrib": -18, "icha": -18 }
+  },
+  "oum el bouaghi": {
+    "7": { "fajr": -16, "chourouq": -16, "dohr": -16, "asr": -16, "maghrib": -16, "icha": -16 },
+    "8": { "fajr": -16, "chourouq": -16, "dohr": -16, "asr": -16, "maghrib": -16, "icha": -16 },
+    "9": { "fajr": -16, "chourouq": -16, "dohr": -16, "asr": -16, "maghrib": -16, "icha": -16 }
+  },
+  "biskra": {
+    "7": { "fajr": -7, "chourouq": -7, "dohr": -7, "asr": -7, "maghrib": -7, "icha": -7 },
+    "8": { "fajr": -7, "chourouq": -7, "dohr": -7, "asr": -7, "maghrib": -7, "icha": -7 },
+    "9": { "fajr": -7, "chourouq": -7, "dohr": -7, "asr": -7, "maghrib": -7, "icha": -7 }
+  },
+  "mascara": {
+    "7": { "fajr": 10, "chourouq": 10, "dohr": 10, "asr": 13, "maghrib": 13, "icha": 13 },
+    "8": { "fajr": 12, "chourouq": 13, "dohr": 13, "asr": 16, "maghrib": 16, "icha": 16 },
+    "9": { "fajr": 12, "chourouq": 12, "dohr": 13, "asr": 15, "maghrib": 15, "icha": 15 }
+  },
+  "mostaganem": {
+    "7": { "fajr": 12, "chourouq": 13, "dohr": 13, "asr": 16, "maghrib": 16, "icha": 16 },
+    "8": { "fajr": 14, "chourouq": 15, "dohr": 15, "asr": 18, "maghrib": 18, "icha": 18 },
+    "9": { "fajr": 14, "chourouq": 14, "dohr": 15, "asr": 17, "maghrib": 17, "icha": 17 }
+  },
+  "oran": {
+    "7": { "fajr": 15, "chourouq": 15, "dohr": 16, "asr": 18, "maghrib": 18, "icha": 18 },
+    "8": { "fajr": 17, "chourouq": 17, "dohr": 18, "asr": 21, "maghrib": 21, "icha": 21 },
+    "9": { "fajr": 16, "chourouq": 16, "dohr": 17, "asr": 19, "maghrib": 19, "icha": 19 }
+  },
+  "chlef": {
+    "7": { "fajr": 4, "chourouq": 4, "dohr": 4, "asr": 4, "maghrib": 4, "icha": 4 },
+    "8": { "fajr": 4, "chourouq": 4, "dohr": 4, "asr": 4, "maghrib": 4, "icha": 4 },
+    "9": { "fajr": 4, "chourouq": 4, "dohr": 4, "asr": 4, "maghrib": 4, "icha": 4 }
+  },
+  "saida": {
+    "7": { "fajr": 8, "chourouq": 8, "dohr": 8, "asr": 11, "maghrib": 11, "icha": 11 },
+    "8": { "fajr": 9, "chourouq": 9, "dohr": 9, "asr": 13, "maghrib": 13, "icha": 13 },
+    "9": { "fajr": 9, "chourouq": 9, "dohr": 9, "asr": 12, "maghrib": 12, "icha": 12 }
+  }
+}
 }
