@@ -22,6 +22,18 @@ object TimeUtils {
         return normalizeDigits(String.format(Locale.US, "%02d:%02d", safeSec / 60L, safeSec % 60L))
     }
 
+    /** H:MM:SS si >= 1h, sinon MM:SS */
+    fun formatHourMinSec(totalSec: Long): String {
+        val safe = totalSec.coerceAtLeast(0L)
+        val h = safe / 3600L
+        val m = (safe % 3600L) / 60L
+        val s = safe % 60L
+        return normalizeDigits(
+            if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+            else String.format(Locale.US, "%02d:%02d", m, s)
+        )
+    }
+
     fun parseTimeToMinutes(hhmm: String): Int? {
         val parts = normalizeDigits(hhmm).trim().split(":")
         if (parts.size != 2) return null
@@ -57,5 +69,24 @@ object TimeUtils {
         return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
             .apply { timeZone = Constants.TZ }
             .parse("$dayStart ${String.format(Locale.US, "%02d:%02d", mins / 60, mins % 60)}")?.time
+    }
+
+    /** Date grégorienne avec mois algériens (جانفي، فيفري…). */
+    fun formatAlgerianDate(date: Date, withWeekday: Boolean = true): String {
+        val cal = Calendar.getInstance(Constants.TZ).apply { timeInMillis = date.time }
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val month = cal.get(Calendar.MONTH)
+        val year = cal.get(Calendar.YEAR)
+        val months = listOf(
+            "جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان",
+            "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
+        )
+        val weekdays = listOf(
+            "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"
+        )
+        val wd = cal.get(Calendar.DAY_OF_WEEK) - 1
+        val monthName = months[month.coerceIn(0, 11)]
+        return if (withWeekday) "${weekdays[wd]} $day $monthName $year"
+        else "$day $monthName $year"
     }
 }
